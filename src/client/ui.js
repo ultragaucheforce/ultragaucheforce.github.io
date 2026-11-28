@@ -4,6 +4,7 @@
 import { h, link, quoted, signature } from './dom.js';
 import { spriteElement } from './sprites.js';
 import { REPO, REFERENCES } from './config.js';
+import { pancarteProposal } from './proposer.js';
 import { measuring } from './mesure.js';
 import { storeSave, eraseProgress, isFound, isReadOnly } from './save.js';
 import { SHELVES, TUTORIAL, VOTE_FICHES, nextLevel, nextStep, allCards, collectionCount, isFresh, levelOrder, markSeen, openCard, progress, rarityCounts, shelfGrid, wonCards } from './collection.js';
@@ -333,7 +334,7 @@ export class Screens {
           [`${r.name}s `, h('small', {}, `${r.found}/${r.total}`)],
           () => this.collection(tab, { rarity: rarity === r.rarity ? null : r.rarity, keep: r.rarity, back }), `rarete-${r.rarity}${rarity === r.rarity ? '' : ' discret'}`),
         { ariaPressed: String(rarity === r.rarity) })))),
-      h('div', { className: 'contenu album' }, shelfGrid(bundle, tab, save, actionsFor, rarity)));
+      h('div', { className: 'contenu album' }, this.proposeAtEnd(tab, shelfGrid(bundle, tab, save, actionsFor, rarity))));
     this.escape = leave;
     this.fitShelf();
     // Le clavier reste où il était : sur le filtre qu'on vient de toucher, sinon sur le rayon ouvert.
@@ -341,6 +342,14 @@ export class Screens {
     keyboard?.focus({ preventScroll: true });
     markSeen(save, tab); // affichées avec leur badge « Nouveau » cette fois-ci, plus la prochaine
     storeSave(save);
+  }
+
+  /** Au bout du rayon Pancartes, la case qui en propose une : GitHub, sur un fichier prérempli (`proposer.js`). */
+  proposeAtEnd(tab, grid) {
+    if (tab === 'pancartes') {
+      grid.append(this.button('Proposer une pancarte ↗', () => window.open(pancarteProposal(REPO), '_blank', 'noopener'), 'discret proposer'));
+    }
+    return grid;
   }
 
   /**

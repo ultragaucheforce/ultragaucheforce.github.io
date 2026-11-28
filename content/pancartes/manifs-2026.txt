@@ -1,5 +1,5 @@
 # Manifestations de 2026 : pancartes vues et slogans scandés, relevés dans la presse.
-# Une ligne = une pancarte : TEXTE | où et quand — source
+# Une ligne = une pancarte : TEXTE | où et quand — lien (vue de ses yeux : le lieu et le jour suffisent)
 WANTED : MON POUVOIR D'ACHAT | vue à Dijon, nov. 2026 — https://www.ici.fr/emissions/l-info-d-ici-ici-bourgogne/wanted-mon-pouvoir-d-achat-des-pancartes-originales-pour-la-manifestation-du-5-novembre-a-dijon-6741701
 HALLOWEEN DÉGUISÉE EN CITOYENNE VÉNÈRE | vue en France (ville non précisée), oct. 2026 — https://www.ouest-france.fr/societe/manifestation/manifestations-du-31-octobre-la-mobilisation-reste-forte-la-violence-est-toujours-la-64c92d20-d543-11f1-84f3-5611f158a658 | rareté: rare
 ON EST PLUS CHAUDS, PLUS CHAUDS QUE LA LACRYMO | scandé à Nantes, oct. 2026 — https://www.ouest-france.fr/societe/manifestation/direct-ce-samedi-lacte-iii-des-mobilisations-pour-le-pouvoir-dachat-et-en-soutien-aux-lyceens-en-loire-atlantique-a2339cf3-7a5c-4948-90b8-868f04a20b8f

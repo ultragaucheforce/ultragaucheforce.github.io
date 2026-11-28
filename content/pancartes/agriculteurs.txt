@@ -1,5 +1,5 @@
 # Mobilisations d'agriculteurs : pancartes vues et slogans scandés, relevés dans la presse.
-# Une ligne = une pancarte : TEXTE | où et quand — source
+# Une ligne = une pancarte : TEXTE | où et quand — lien (vue de ses yeux : le lieu et le jour suffisent)
 PAS DE TRANSITION SOUS PRESSION | vue à Metz, nov. 2023 — https://www.ici.fr/infos/agriculture-peche/en-images-des-centaines-d-agriculteurs-manifestent-a-metz-avec-leurs-tracteurs-6511650
 ON MARCHE SUR LA TÊTE | vue à Metz, nov. 2023 — https://www.ici.fr/infos/agriculture-peche/en-images-des-centaines-d-agriculteurs-manifestent-a-metz-avec-leurs-tracteurs-6511650
 AGRICULTEUR, ENFANT J'EN RÊVAIS, MAINTENANT J'EN CRÈVE | vue à Paris, févr. 2024 — https://www.ouest-france.fr/economie/agriculture/direct-colere-des-agriculteurs-des-tracteurs-approchent-de-paris-gabriel-attal-attendu-a-royan-fc130836-46e8-40fd-a87b-b0bf244ef0c0 | rareté: rare

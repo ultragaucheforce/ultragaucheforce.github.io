@@ -274,6 +274,12 @@ test('deux lignes ne partagent pas un identifiant : même texte, ou « était: �
   const first = loadContent().bundle.pancartes[0].texte;
   expectError(errorsOf('content/pancartes/essai.txt', 'UNE FOIS\nUNE FOIS\n'), { line: 2, message: /existe déjà \(content\/pancartes\/essai\.txt, ligne 1\)/ });
   expectError(errorsOf('content/pancartes/essai.txt', `${first}\n`), { line: 1, message: /existe déjà/ });
+  // signalée sur les deux lignes, chacune nommant l'autre : la nouvelle se voit dans le diff de sa proposition
+  const firstFile = real.find((f) => f.path.startsWith('content/pancartes/') && f.text.includes(first)).path;
+  const both = buildContent([{ path: 'content/pancartes/aaa.txt', text: `${first}\n` }, ...real]).errors.filter((e) => /existe déjà/.test(e.message));
+  assert.deepEqual(both.map((e) => e.file).sort(), ['content/pancartes/aaa.txt', firstFile].sort());
+  assert.match(both.find((e) => e.file === firstFile).message, /\(content\/pancartes\/aaa\.txt, ligne 1\)/);
+  assert.match(both.find((e) => e.file === 'content/pancartes/aaa.txt').message, new RegExp(`\\(${firstFile.replace(/[.\/]/g, '\\$&')}, ligne`));
   expectError(errorsOf('content/pancartes/essai.txt', `AUTRE TEXTE | vue à Paris | était: ${first}\n`), { line: 1, message: /existe déjà/ });
   // le même texte affiché sous deux identifiants : le jeu ne saurait jamais débloquer la seconde
   expectError(errorsOf('content/pancartes/essai.txt', 'NOUVEAU TEXTE | c | était: VIEUX TEXTE\nNOUVEAU TEXTE | d\n'), { line: 2, message: /existe déjà \(content\/pancartes\/essai\.txt, ligne 1\)/ });

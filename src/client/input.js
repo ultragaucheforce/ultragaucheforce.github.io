@@ -401,9 +401,11 @@ export class Input {
       }
       track(e);
     });
-    pad.addEventListener('pointermove', (e) => this.pointers.has(e.pointerId) && track(e));
-    pad.addEventListener('pointerup', drop);
-    pad.addEventListener('pointercancel', drop);
+    // Un doigt posé se suit sur la fenêtre : sous un carton ou en pause, la surface tactile est cachée, mais le doigt
+    // tenu doit compter dès la reprise, et celui qu'on lève entre-temps ne pas rester appuyé.
+    addEventListener('pointermove', (e) => this.pointers.has(e.pointerId) && track(e));
+    addEventListener('pointerup', (e) => this.pointers.has(e.pointerId) && drop(e));
+    addEventListener('pointercancel', (e) => this.pointers.has(e.pointerId) && drop(e));
     pad.addEventListener('contextmenu', (e) => e.preventDefault());
     // iOS : pas de zoom au pincement ni au double toucher pendant le jeu.
     document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -450,15 +452,16 @@ export class Input {
 
   /**
    * Tout est relâché : la page a perdu la main (autre fenêtre, onglet caché), les touches levées ailleurs ne nous
-   * parviendront pas. Avec `keys` faux, seuls les doigts sont relâchés : les touches tenues restent, et leur
-   * relâchement nous parvient toujours (`keyup`). Un changement d'écran garde ainsi les flèches qu'on tient.
+   * parviendront pas. Avec `keys` faux, rien de ce qu'on tient n'est relâché : touches et doigts restent, et leur
+   * relâchement nous parvient toujours (`keyup`, `pointerup` sur la fenêtre). Un changement d'écran garde ainsi les
+   * flèches et les pouces qu'on tient.
    */
   release(keys = true) {
     if (keys) {
       this.keys = {};
       this.menuKeys.clear();
+      this.pointers.clear();
     }
-    this.pointers.clear();
     this.refreshTouch();
   }
 

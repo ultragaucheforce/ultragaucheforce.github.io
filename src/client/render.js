@@ -57,6 +57,7 @@ const covers = (box, art) => Math.min(box.x1 - 1, art.x1) - Math.max(box.x0 + 1,
   && Math.min(box.y1 - 2, art.y1) - Math.max(box.y0 + 1, art.y0) > 2;
 const GROUP = { x: 40, y: 24 }; // des unités identiques aussi proches font un groupe : un seul « ! », un seul « KOF ! »
 const SAFE_TOP = 100; // pixels CSS en haut de l'écran laissés au HUD, au moins (bandeau au pouce, barre de vie du boss) ; plus s'il descend plus bas
+const DOWN_SHAKE = 2; // la secousse d'une unité hors service : moins que la plus petite explosion (`min(9, r / 5)`)
 const FOLLOW = { x: 9 / 60, y: 7 / 60 }; // part du chemin vers le héros que la caméra fait à chaque pas de simulation
 const KETTLE_SIZE = 10; // le décompte de la nasse, en pixels du jeu : il se lit de loin
 const KETTLE_LAST = 5; // les dernières secondes du décompte passent à l'or
@@ -254,6 +255,7 @@ export class Renderer {
       } else if (e.type === 'down') {
         this.rings.push({ x: e.x, y: e.y, t: 0.3, color: e.end === 'greve' ? '#f6c21c' : '#f4f4f4' });
         this.burst(e.x, e.y, e.end === 'greve' ? '#f6c21c' : '#94b0c2', 8, 80);
+        this.shake = Math.max(this.shake, DOWN_SHAKE); // en « Effets réduits », aucune secousse (`jolt`)
       } else if (e.type === 'dispersed') {
         // La manif perd du monde : combien et pourquoi, au même style que les « + 20 », et ceux qui s'en vont.
         const [one, many] = LOSS_WORDS[e.reason] || LOSS_WORDS.charge;

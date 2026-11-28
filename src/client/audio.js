@@ -90,8 +90,11 @@ export class Audio {
     return promise;
   }
 
-  /** Joue un bruitage par son identifiant (nom du fichier dans `content/sons/`). */
-  async play(id, { volume = 1, pitch = 1 } = {}) {
+  /**
+   * Joue un bruitage par son identifiant (nom du fichier dans `content/sons/`).
+   * `pan` le place de −1 (à gauche) à 1 (à droite) ; un navigateur sans `StereoPannerNode` le joue au milieu.
+   */
+  async play(id, { volume = 1, pitch = 1, pan = 0 } = {}) {
     if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     if (now - (this.lastPlayed.get(id) ?? -1) < 0.04) return;
@@ -105,7 +108,12 @@ export class Audio {
     src.buffer = buf;
     src.playbackRate.value = pitch * wobble;
     gain.gain.value = this.volume * volume * (def.volume ?? 1);
-    src.connect(gain).connect(this.ctx.destination);
+    const out = src.connect(gain);
+    if (pan && this.ctx.createStereoPanner) {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      out.connect(panner).connect(this.ctx.destination);
+    } else out.connect(this.ctx.destination);
     src.start();
   }
 

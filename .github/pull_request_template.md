@@ -6,7 +6,7 @@
 
 - [ ] `npm run verifier` passe (ou le robot est au vert).
 - [ ] `npm test` passe, si j'ai touché au code.
-- [ ] C'est sourcé : chaque citation, chiffre, pancarte, slogan ou bandeau renvoie à une page que j'ai lue.
+- [ ] C'est sourcé : chaque citation, chiffre, bandeau ou pancarte tirée d'un article renvoie à une page que j'ai lue ; une pancarte ou un slogan vu de mes yeux porte le lieu et le jour.
 - [ ] C'est à moi ou déjà libre, et je dis d'où ça vient.
 - [ ] C'est dans [la charte](https://github.com/ultragaucheforce/ultragaucheforce.github.io/blob/main/CHARTE.md).
 

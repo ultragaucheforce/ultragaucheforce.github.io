@@ -336,7 +336,10 @@ test('proposer : un lien prérempli tant que la fiche est courte', () => {
   assert.match(short.url, /^https:\/\/github\.com\/x\/y\/new\/main\/content\/niveaux\?filename=greve-generale-a-egletons-k3f9\.txt&value=titre/);
   const long = proposal('https://github.com/x/y', levels[0][1], 'Long', { tag: 'k3f9' });
   assert.equal(long.filled, false);
-  assert.match(long.url, /filename=long-/);
+  // ce niveau a un auteur (un pseudo déjà en minuscules) : c'est lui qui nomme le fichier, pas le suffixe
+  const by = getField(readLevel(levels[0][1]), 'auteur');
+  assert.match(by, /^[a-z0-9]+$/);
+  assert.equal(long.url, `https://github.com/x/y/new/main/content/niveaux?filename=long-${by}.txt`);
 });
 
 test('proposer : la fiche porte une ligne « auteur: », le fichier un nom que personne d’autre n’aura', () => {

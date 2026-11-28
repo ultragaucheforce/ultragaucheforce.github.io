@@ -588,7 +588,7 @@ export function buildContent(files) {
     const report = reporter(file.path);
     if (LINE_FOLDERS.includes(dir)) {
       for (const { text, line } of parseLines(file.text)) {
-        // « TEXTE | où et quand — adresse », puis au besoin « | était: l'ancien texte » et « | rareté: rare ».
+        // « TEXTE | où et quand », au besoin « — adresse », puis au besoin « | était: l'ancien texte » et « | rareté: rare ».
         const [texte, ...rest] = text.split('|').map((s) => s.trim());
         const field = (name) => {
           const key = new RegExp(`^${name}\\s*:\\s*`);
@@ -598,7 +598,7 @@ export function buildContent(files) {
         const was = field('était');
         const rank = field('rareté');
         const credit = rest.shift() ?? '';
-        if (rest.length || was === '') report(line, 'Une ligne s’écrit « TEXTE | où et quand — adresse », puis au besoin « | était: l’ancien texte » et « | rareté: rare ». Il y a une barre « | » de trop, ou rien après « était: ».');
+        if (rest.length || was === '') report(line, 'Une ligne s’écrit « TEXTE | où et quand », avec au besoin « — adresse », puis « | était: l’ancien texte » et « | rareté: rare ». Il y a une barre « | » de trop, ou rien après « était: ».');
         // Choisie à la main ; sans le champ, la ligne est commune.
         const rarete = rank === undefined ? 0 : RARITIES.indexOf(rank);
         if (rarete < 0) report(line, `Rareté inconnue « ${rank} » : écris « rareté: » suivi de ${RARITIES.map((r) => `« ${r} »`).join(', ')}.`);

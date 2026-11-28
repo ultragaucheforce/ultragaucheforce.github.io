@@ -42,4 +42,4 @@ body:
     id: sources
     attributes:
       label: Citations, slogans ou chiffres réels utilisés, avec leurs sources
-      description: Une adresse par ligne.
+      description: Une adresse par ligne ; pour un slogan vu ou entendu soi-même, le lieu et le jour.

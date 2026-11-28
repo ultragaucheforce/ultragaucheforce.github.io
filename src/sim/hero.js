@@ -3,7 +3,7 @@
 // règlent le « ressenti » commun et sont vérifiées par tests/sim/feel.test.js.
 
 import { TILE } from './world.js';
-import { moveBox, grounded, wallAt, approach } from './physics.js';
+import { moveBox, grounded, wallAt, approach, clamp, hitsSolid } from './physics.js';
 import { WEAPONS, SPECIALS } from './behaviors.js';
 
 export const FEEL = {
@@ -15,6 +15,8 @@ export const FEEL = {
   jumpCut: 0.45, // relâcher le saut tôt raccourcit le bond
   slide: 45, // vitesse de glissade le long d'un mur
   wallJump: 0.8, // part du saut normal quand on rebondit sur un mur
+  wallReach: 3, // pixels : le rebond part encore à 2 px du mur (la glissade, elle, demande d'y être collé)
+  corner: 4, // pixels : une tête qui frôle un coin de tuile d'au plus autant glisse à côté au lieu de cogner
   groundAccel: 14, // la vitesse de course est atteinte en 1/14 s
   airAccel: 9,
   // Touché : il devient blanc un instant, puis clignote sans rien craindre (le recul est dessiné par le client).
@@ -45,6 +47,28 @@ export function setHeroDef(hero, def, cx = hero.x + hero.w / 2, feetY = hero.y +
   hero.clones = [];
 }
 
+/** Un mur à moins de `FEEL.wallReach` px du côté `dir` : assez près pour rebondir dessus. */
+const wallNear = (world, b, dir) => hitsSolid(world, dir > 0 ? b.x + b.w : b.x - FEEL.wallReach, b.y, FEEL.wallReach, b.h);
+
+/**
+ * Correction de coin : la tête a cogné en montant. Si un décalage de 1 à `FEEL.corner` px, le plus court d'abord,
+ * libère à la fois la place d'avant le pas (`y0`) et celle visée, le héros glisse à côté et garde sa montée.
+ */
+function slipCorner(world, hero, y0, dt) {
+  const y = y0 + clamp(hero.vy * dt, -(TILE - 1), TILE - 1);
+  for (let shift = 1; shift <= FEEL.corner; shift++) {
+    for (const side of [-1, 1]) {
+      const x = hero.x + side * shift;
+      if (!hitsSolid(world, x, y0, hero.w, hero.h) && !hitsSolid(world, x, y, hero.w, hero.h)) {
+        hero.x = x;
+        hero.y = y;
+        hero.hitY = 0;
+        return;
+      }
+    }
+  }
+}
+
 /**
  * @param input { left, right, up, down, jump, fire, jumpPressed, specialPressed }
  */
@@ -67,8 +91,9 @@ export function updateHero(game, hero, input, dt) {
   hero.coyote = hero.onGround ? FEEL.coyote : hero.coyote - dt;
   hero.buffer = input.jumpPressed ? FEEL.buffer : hero.buffer - dt;
   const cling = !hero.onGround && dir !== 0 && wallAt(world, hero, dir);
+  const reach = !hero.onGround && dir !== 0 && wallNear(world, hero, dir); // contient `cling` : la sonde part du même bord
   hero.climbed = false; // vrai au pas d'un rebond contre le mur : la consigne du tuto « grimper » l'attend
-  if (hero.buffer > 0 && (hero.coyote > 0 || cling)) {
+  if (hero.buffer > 0 && (hero.coyote > 0 || reach)) {
     hero.climbed = hero.coyote <= 0;
     hero.vy = -impulse * (hero.coyote > 0 ? 1 : FEEL.wallJump); // accroché : on grimpe par petits bonds
     hero.coyote = 0;
@@ -85,7 +110,9 @@ export function updateHero(game, hero, input, dt) {
   const pull = (hero.vy < 0 ? gravity : gravity * FEEL.fallBoost) * dt;
   hero.vy = Math.min(hero.vy + pull / 2, FEEL.maxFall);
   if (cling && hero.vy > FEEL.slide) hero.vy = FEEL.slide;
+  const y0 = hero.y;
   moveBox(world, hero, dt);
+  if (hero.hitY < 0) slipCorner(world, hero, y0, dt);
   if (hero.hitX) hero.vx = 0;
   if (hero.hitY) hero.vy = 0;
   else hero.vy = Math.min(hero.vy + pull / 2, FEEL.maxFall);

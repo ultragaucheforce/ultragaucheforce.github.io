@@ -714,6 +714,7 @@ export class Hud {
     this.shape = '';
     this.pile = '';
     this.crowd = 0;
+    this.tier = undefined; // le palier de la manif affiché : à la première image d'une partie, il ne sursaute pas
     this.ask = null;
     this.level = 0;
     this.dark = false;
@@ -892,8 +893,15 @@ export class Hud {
     // La manif : combien on est. Le compteur sursaute quand elle grossit.
     const march = this.q('hud-manif');
     march.hidden = !game.crowd;
+    if (game.crowd !== this.crowd || game.tier !== this.tier) {
+      // À côté du nombre, la force du palier : ×1,5 sous 100, puis un cran à 100, 300 et 1 000 (`MANIF_TIERS`).
+      const power = h('b', { className: 'palier' }, `×${String(game.power()).replace('.', ',')}`);
+      power.dataset.palier = game.tier;
+      if (this.tier !== undefined && game.tier > this.tier) power.classList.add('monte'); // le palier monte : son cran sursaute
+      march.replaceChildren(`✊ ${game.crowd.toLocaleString('fr-FR')} `, power);
+      this.tier = game.tier;
+    }
     if (game.crowd !== this.crowd) {
-      march.textContent = `✊ ${game.crowd.toLocaleString('fr-FR')}`;
       // Il sursaute quand elle grossit, il rougit quand elle perd du monde.
       const move = game.crowd > this.crowd ? 'grossit' : 'baisse';
       march.classList.remove('grossit', 'baisse');

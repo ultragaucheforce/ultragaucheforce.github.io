@@ -2,12 +2,13 @@
 // Rien ici ne touche à la simulation : on lit ses événements, on décide de ce que l'écran et les oreilles en font.
 
 /** L'arrêt sur image, en secondes, selon ce qui vient d'arriver. */
-export const HOLD = { down: 0.05, overrun: 0.08, boss: 0.15 };
+export const HOLD = { down: 0.05, overrun: 0.08, tier: 0.12, boss: 0.15 };
 
 /** L'arrêt que demande un événement de la simulation (0 s'il n'en demande pas). */
 function holdOf(e) {
   if (e.type === 'down') return HOLD.down;
   if (e.type === 'overrun') return HOLD.overrun;
+  if (e.type === 'tier' && e.first) return HOLD.tier; // la manif passe un palier pour la première fois
   if (e.type === 'boss' && e.state === 'defeated') return HOLD.boss;
   return 0;
 }

@@ -61,6 +61,7 @@ speciale.force: 400
 - Pas de hasard ni d'horloge du système : `game.rng` et le pas fixe `DT`. Même graine, mêmes actions, même partie.
 - Du bruit, une secousse, un texte : `game.sfx('nom-du-son', x)` et `game.emit('shake' | 'bubble' | 'debris' | …, données)`. Le client fait le reste.
 - La manif : `game.crowd` la compte, `game.addCrowd(n)` la fait grossir, `game.disperse(part, raison, lieu)` en disperse une part, `game.loseCrowd(n, raison, lieu)` en retire `n` ; la raison (`charge`, `gaz`, `chute`, `interpelle`, `touche`) s'affiche : « − 12 dispersés ».
+- Les paliers de la manif : `game.tier` (0 à 3) suit `game.crowd` aux seuils de `MANIF_TIERS` (100, 300, 1 000, `src/sim/manif.js`) ; `game.power()`, le multiplicateur des tracts, vaut un cran de `TIER_POWER` par palier. Le premier passage d'un palier dans la partie émet `tier` avec `first` : un slogan scandé de `content/pancartes/`, tiré par `game.rng`, et les automates autour du héros reculent (`TIER_PUSH`).
 - Le héros touché : `game.hurtHero(n, { kind, x })`, où `kind` dit par quoi (`tir`, `gaz`, `charge`, `contact`, `explosion`) et `x` d'où : son dessin recule à l'opposé.
 - Une rencontre à noter dans la Collection : `game.discover('ennemi', identifiant)`.
 - Des distances fixes, jamais la taille de l'écran.

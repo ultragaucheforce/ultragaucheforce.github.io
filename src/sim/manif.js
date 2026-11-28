@@ -6,10 +6,71 @@
 
 import { TILE } from './world.js';
 import { moveBox, overlap } from './physics.js';
-import { standDown, KETTLE_FLOOR } from './enemy.js';
+import { standDown, sturdy, KETTLE_FLOOR } from './enemy.js';
 import { makeRng } from './rng.js';
 
 const MAX_CORTEGE = 40;
+
+/**
+ * Les paliers de la manif (Valentin, « Paliers visibles ») : à 100, 300 et 1 000 manifestants, les tracts passent
+ * un cran (`TIER_POWER`, le multiplicateur de `Game.power()` sous le premier palier, puis à chacun). Seul, le héros
+ * reste à ×1. La poussée contre les lignes (`ligne.poussee`) n'en dépend pas. Les valeurs gardent le taux de victoire
+ * du robot hésitant à 5 points près de l'ancienne force (`1 + log10(1 + manif) / 2`), niveau par niveau.
+ */
+export const MANIF_TIERS = Object.freeze([100, 300, 1000]);
+export const TIER_POWER = Object.freeze([1.5, 2.2, 2.4, 2.8]);
+/**
+ * Franchir un palier pour la première fois repousse les automates autour du héros : un recul, pas des dégâts.
+ * `reach` et `height` : la zone, en pixels de part et d'autre du héros (une vue de téléphone fait 507 × 234) ;
+ * `force` : la vitesse de départ du recul (comme `kick`, qui s'amortit de 15 % par pas : 300 ≈ 33 pixels).
+ * Les lignes qui tiennent, les véhicules et les boss ne bougent pas (`sturdy`).
+ */
+export const TIER_PUSH = Object.freeze({ reach: 16 * TILE, height: 8 * TILE, force: 300 });
+
+/** Le multiplicateur d'un palier (0 à 3). */
+export const tierPower = (tier) => TIER_POWER[Math.max(0, Math.min(TIER_POWER.length - 1, tier))];
+
+/** Le palier d'une manif de `crowd` personnes : combien de seuils de `MANIF_TIERS` elle atteint. */
+export const tierOf = (crowd) => MANIF_TIERS.filter((n) => crowd >= n).length;
+
+/**
+ * Les slogans que la manif peut scander en passant un palier : les lignes de `content/pancartes/` dont le crédit
+ * commence par « scandé » (une pancarte, elle, est « vue »).
+ */
+export const chants = (bundle) => (bundle.pancartes || []).filter((p) => /^scandé\s/i.test(p.credit.normalize()));
+
+/**
+ * Après chaque changement de la manif : le palier suit le nombre. Le premier passage d'un palier dans la partie est
+ * un moment (un slogan scandé, tiré par `game.rng`, et les automates autour repoussés) ; repasser un palier déjà
+ * atteint, ou redescendre, ne change que le palier.
+ */
+export function updateTier(game) {
+  const tier = tierOf(game.crowd);
+  if (tier === game.tier) return;
+  const up = tier > game.tier;
+  game.tier = tier;
+  const { hero } = game;
+  const x = hero.x + hero.w / 2;
+  if (!up || tier <= game.tierBest) {
+    game.emit('tier', { level: tier, up, first: false, x, y: hero.y });
+    return;
+  }
+  game.tierBest = tier;
+  const pool = chants(game.bundle);
+  const chant = pool.length ? game.rng.pick(pool) : null;
+  game.emit('tier', { level: tier, up, first: true, text: chant?.texte, credit: chant?.credit, x, y: hero.y });
+  pushBack(game, x, hero.y + hero.h / 2);
+}
+
+/** Les automates autour du héros reculent, chacun du côté où il est. */
+function pushBack(game, x, y) {
+  for (const e of game.enemies) {
+    if (e.state === 'done' || sturdy(e)) continue;
+    const dx = e.x + e.w / 2 - x;
+    if (Math.abs(dx) > TIER_PUSH.reach || Math.abs(e.y + e.h / 2 - y) > TIER_PUSH.height) continue;
+    e.kick = Math.sign(dx || 1) * TIER_PUSH.force;
+  }
+}
 /** Les deux drapeaux qui ouvrent toujours la manif, dans cet ordre. */
 const LEADING_FLAGS = ['tricolore', 'lfi'];
 

@@ -7,7 +7,7 @@ import { fixtureBundle, flat, level, play, run, settle } from './helpers.js';
 import { TILE } from '../../src/sim/world.js';
 import { LINE_REACH, KETTLE_FLOOR } from '../../src/sim/enemy.js';
 import { spawnProjectile } from '../../src/sim/projectile.js';
-import { syncCortege, flagOrder, gameFlags, joinRecruit } from '../../src/sim/manif.js';
+import { syncCortege, flagOrder, gameFlags, joinRecruit, chants, tierOf, MANIF_TIERS, TIER_POWER } from '../../src/sim/manif.js';
 import { loadContent } from '../../tools/content.mjs';
 import { checkLevel } from '../../src/content/rules.js';
 
@@ -140,9 +140,8 @@ test('dispersion : personne ne meurt, et il reste toujours quelqu’un dans le c
 test('force du nombre : plus la manif est grande, plus les tracts portent', () => {
   const alone = play(flat());
   assert.equal(alone.power(), 1, 'seul, un tract vaut un tract');
-  const powers = [0, 10, 100, 1000, 5000].map((manif) => play(flat({ manif })).power());
-  for (let i = 1; i < powers.length; i++) assert.ok(powers[i] > powers[i - 1], 'la force croît avec le nombre');
-  assert.ok(powers.at(-1) < 3, '…lentement');
+  const powers = [0, 10, 99, 100, 299, 300, 999, 1000, 5000].map((manif) => play(flat({ manif })).power());
+  assert.deepEqual(powers, [1, 1.5, 1.5, 2.2, 2.2, 2.4, 2.4, 2.8, 2.8], 'un cran par palier : 100, 300 et 1 000');
 
   // Statue à 3 pv, prise de dos : trois tracts à un contre un, deux quand on est mille.
   const shots = (manif) => {
@@ -165,6 +164,54 @@ test('force du nombre : plus la manif est grande, plus les tracts portent', () =
   run(boss, 50, { fire: true });
   const hits = (boss.boss.hpMax - boss.boss.hp) / boss.power();
   assert.ok(hits >= 1 && Math.abs(hits - Math.round(hits)) < 1e-6, 'chaque tract enlève au boss un point multiplié par la force');
+});
+
+test('paliers : le premier passage scande un slogan et repousse les automates ; redescendre ne rejoue rien', () => {
+  const bundle = {
+    ...fixtureBundle(),
+    pancartes: [
+      { id: 'VUE', texte: 'VUE', credit: 'vue à Essai, 2026 — https://exemple.org', rarete: 0 },
+      { id: 'SCANDÉ', texte: 'SCANDÉ', credit: 'scandé à Essai, 2026 — https://exemple.org', rarete: 0 },
+    ],
+  };
+  assert.deepEqual(chants(bundle).map((p) => p.texte), ['SCANDÉ'], 'seuls les slogans scandés');
+  for (let i = 1; i < TIER_POWER.length; i++) assert.ok(TIER_POWER[i] > TIER_POWER[i - 1] && TIER_POWER[i] <= 5);
+  assert.deepEqual(MANIF_TIERS.map(tierOf), [1, 2, 3]);
+
+  const game = settle(play(flat({
+    cortege: true, legende: { s: enemy('statue'), b: enemy('blinde') },
+    draw: (put, ground) => { put(ground, 10, 's'); put(ground, 20, 'b'); },
+  }), { bundle, invincible: true }));
+  const [statue, tank] = game.enemies;
+  const [x0, hp0] = [statue.x, statue.hp];
+  assert.equal(game.tier, 0);
+
+  game.addCrowd(95); // 105 : le premier palier
+  let events = game.events.splice(0);
+  assert.deepEqual(of(events, 'tier').map(({ level, up, first, text }) => ({ level, up, first, text })),
+    [{ level: 1, up: true, first: true, text: 'SCANDÉ' }]);
+  assert.equal(game.power(), 2.2);
+  assert.equal(tank.kick, 0, 'un véhicule ne recule pas');
+  run(game, 30);
+  assert.ok(statue.x > x0 + 8, `l’automate devant recule (${(statue.x - x0).toFixed(1)} px)`);
+  assert.equal(statue.hp, hp0, 'un recul, pas des dégâts');
+
+  game.loseCrowd(10); // 95 : sous le palier
+  events = game.events.splice(0);
+  assert.deepEqual(of(events, 'tier').map(({ level, up, first }) => ({ level, up, first })), [{ level: 0, up: false, first: false }]);
+  assert.equal(game.power(), 1.5, 'le multiplicateur redescend');
+
+  const x1 = statue.x;
+  game.addCrowd(10); // de nouveau 105 : déjà atteint, seul le palier change
+  events = game.events.splice(0);
+  assert.deepEqual(of(events, 'tier').map(({ level, first, text }) => ({ level, first, text })), [{ level: 1, first: false, text: undefined }]);
+  run(game, 30);
+  assert.ok(Math.abs(statue.x - x1) < 1, 'pas de second recul');
+
+  game.addCrowd(1000); // d'un coup au dernier palier : un seul moment, celui du palier atteint
+  events = game.events.splice(0);
+  assert.deepEqual(of(events, 'tier').map(({ level, first }) => ({ level, first })), [{ level: 3, first: true }]);
+  assert.equal(game.power(), 2.8);
 });
 
 // ---------------------------------------------------------------- les lignes : une vie, et la manif qui pousse

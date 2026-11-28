@@ -1227,10 +1227,10 @@ export class Renderer {
       this.actor(b, moving ? s.marche1 || s.repos : s.repos, {
         flash: flicker || blink, dx: braced ? -b.facing * 2 : 0, dy: Math.round(Math.sin(this.clock * 3) * 1.5),
       });
-      if (b.tell && !braced) this.bossTell(b);
     }
     const say = this.bossSay;
     if (b.bubble && say) this.label(b.bubble.text, say.x, say.y, { size: 7, color: '#1a1c2c', bg: '#f6c21c', width: 150 });
+    if (b.tell && b.tell !== 'charge' && b.state !== 'ejecting') this.bossTell(b); // par-dessus sa bulle : le signe passe avant
   }
 
   /** Le préavis d'une salve, d'une pluie, d'une invocation : un « ! » rouge devant lui, qui grossit jusqu'au coup. */

@@ -14,12 +14,12 @@ const el = (tag, className, text) => {
 };
 
 /**
- * Vrai si le cri d'un héros est sa citation, signe pour signe, à la casse près. Une citation plus longue,
- * ou ponctuée autrement, reste écrite : le cri ne se tient jamais seul au-dessus d'une signature qu'il ne cite pas exactement.
+ * Vrai si le cri d'un héros est dans sa citation, signe pour signe, à la casse près : la citation entière (« LA
+ * RÉPUBLIQUE, C'EST MOI ! ») ou un morceau (« FACTUELLEMENT FAUX ! »). Ponctué autrement, il n'y est pas.
  */
 export const cryInQuote = (bundle, hero) => {
   const quote = bundle.citations[hero.citation];
-  return Boolean(hero.cri && quote && quote.texte.trim().toLowerCase() === hero.cri.trim().toLowerCase());
+  return Boolean(hero.cri && quote && quote.texte.trim().toLowerCase().includes(hero.cri.trim().toLowerCase()));
 };
 
 const CONFETTI = ['#3b5dc9', '#f4f4f4', '#e43b44', '#f6c21c'];
@@ -89,13 +89,11 @@ export function showHeroCard(bundle, hero, { audio = null, reduced = false, resc
     if (hero.cri) words.append(el('p', 'cri', quoted(hero.cri)));
     const quote = bundle.citations[hero.citation];
     if (quote) {
-      // Un cri qui est la citation, à la casse près, n'est pas écrit deux fois : la ligne ne garde que la signature.
+      // Un cri pris dans la citation, à la casse près, n'est pas écrit deux fois : la ligne ne garde que la signature.
       words.append(el('p', 'source', `${cryInQuote(bundle, hero) ? '' : `${quoted(quote.texte)} `}— ${quote.auteur}, ${frenchDate(quote.date)}`));
     }
-    const perks = [rescued && '+1 vie', hero.speciale?.nom && `Spéciale : ${hero.speciale.nom}`].filter(Boolean);
-    if (perks.length) {
-      words.append(el('br'), el('p', 'bonus', perks.join(' · ')));
-    }
+    // La vie de plus, c'est le badge « +1 » sur le portrait : la ligne ne dit que la spéciale.
+    if (hero.speciale?.nom) words.append(el('br'), el('p', 'bonus', `Spéciale : ${hero.speciale.nom}`));
     scene.append(portrait, words);
     card.append(scene);
 

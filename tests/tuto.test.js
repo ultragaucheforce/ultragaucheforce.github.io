@@ -22,9 +22,22 @@ test('le tuto : neuf panneaux au plus, courts, et chaque geste à apprendre a le
   assert.ok(signs.some((s) => /PANIQUE TV/.test(s) && gesturesOf(s).includes('lancer-haut')), 'le drone et son lancer en haut');
 });
 
+test('le cortège de départ du tuto part sans pancarte : la première note n’en est pas une ; ailleurs, rien ne change', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const game = new Game(bundle, TUTORIAL, { seed, tutorial: true });
+    assert.equal(game.stats.signs, 0, `graine ${seed}`);
+    assert.ok(!game.events.some((e) => e.type === 'sign'), `graine ${seed} : aucune note de pancarte`);
+    assert.ok(game.cortege.every((m) => !m.label || m.kind !== 'pancarte'), `graine ${seed} : pancartes vides`);
+  }
+  const elsewhere = Array.from({ length: 40 }, (_, i) => new Game(bundle, 'millevaches', { seed: i + 1 }).stats.signs);
+  assert.ok(elsewhere.some((n) => n > 0), 'à Millevaches, le cortège de départ peut toujours porter une pancarte');
+  const plain = Array.from({ length: 40 }, (_, i) => new Game(bundle, TUTORIAL, { seed: i + 1 }).stats.signs);
+  assert.ok(plain.some((n) => n > 0), 'sans l’option, le tuto tire comme avant');
+});
+
 /** Un joueur scripté : il avance de panneau en panneau et fait ce que chacun demande. */
 function player() {
-  const game = new Game(bundle, TUTORIAL, { seed: 7, invincible: true });
+  const game = new Game(bundle, TUTORIAL, { seed: 7, invincible: true, tutorial: true }); // comme main.js le lance
   let guide = null;
   const done = []; // les panneaux dont le ✓ est passé
   const step = (actions) => {

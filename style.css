@@ -334,6 +334,8 @@ body.tactile #pause::after { content: ''; position: absolute; left: 50%; top: 50
 /* Le niveau de panique est celui de la chaîne : trois crans. Les crans passés sont pleins ; celui en cours porte son nom et se remplit. */
 #hud-panique { flex: none; display: flex; align-items: center; gap: .22em; background: var(--nuit); padding: 0 .6em 0 1.1em; }
 #hud-panique i { --cran: #38b764; box-sizing: border-box; display: grid; place-items: center; min-width: .9em; height: 1.5em; overflow: hidden; border: .16em solid rgb(244 244 244 / .4); font-size: .68em; font-style: normal; white-space: nowrap; color: transparent; width: .9em; }
+/* Au pouce, l'étiquette du cran (« CALME ») se lit : 11 pixels au moins. */
+body.tactile #hud-panique i { font-size: max(.68em, 11px); }
 #hud-panique i:nth-child(2) { --cran: var(--or); }
 #hud-panique i:nth-child(3) { --cran: var(--rouge); }
 #hud-panique[data-niveau='1'] i:nth-child(1), #hud-panique[data-niveau='2'] i:nth-child(-n+2) { background: var(--cran); border-color: var(--cran); }
@@ -464,6 +466,8 @@ html.pivote body.tactile #toasts.pancarte, html.pivote body.tactile #hud:has(> #
 .panneau kbd { font: 900 .95em/1 var(--titre); letter-spacing: .03em; background: var(--blanc); color: var(--nuit); border-radius: 3px; padding: .15em .4em; box-shadow: 0 2px 0 var(--encre); }
 .commandes th.ici, .commandes td.ici { background: var(--encre); }
 .commandes th.ici { color: var(--or); }
+.commandes .autres { margin: .5em 0 0; }
+.commandes .autres button { font-size: .75rem; padding: .35em .7em; border-width: 2px; }
 .panneau .pied button.effacer { margin-left: auto; font-size: .8em; opacity: .75; } /* à l'écart, en bas des Options du menu */
 .pause .touches { margin: 0; }
 .intro .depart { display: flex; flex-direction: column; align-items: center; }

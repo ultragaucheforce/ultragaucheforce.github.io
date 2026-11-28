@@ -230,7 +230,7 @@ export class Screens {
   /** Le joueur a changé d'appareil : les lignes de commandes à l'écran suivent. */
   refreshKeys() {
     for (const line of this.root.querySelectorAll('.touches')) line.replaceWith(this.keys());
-    if (this.root.querySelector('.commandes')) this.controls();
+    if (this.root.querySelector('.commandes')) this.controls(this.root.querySelectorAll('th').length > 2);
   }
 
   // ------------------------------------------------------------------ menu
@@ -239,6 +239,10 @@ export class Screens {
     // Cinq héros tirés au hasard à chaque affichage de l'accueil (tous s'il y en a moins de cinq).
     const heroes = Object.values(this.bundle.heros).filter((x) => x.statut === 'jouable')
       .map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, x]) => x);
+    // Avant tout déblocage, « Collection » sans compteur ; tant que « Jouer » mène au tuto, pas de second bouton « Tuto ».
+    const { found } = collectionCount(this.bundle, this.save);
+    const { total } = collectionCount(this.bundle);
+    const tutorialFirst = this.nextLevel() === TUTORIAL;
     this.show('menu',
       h('div', { className: 'logo' }, h('span', {}, 'UltraGauche'), h('span', {}, 'Force')),
       h('p', { className: 'devise' }, 'Taxez les riches. Abattez la Citadelle.'),
@@ -246,10 +250,10 @@ export class Screens {
       h('nav', {},
         this.button('Jouer', () => this.go.play(this.nextLevel()), 'gros'),
         this.button('Campagne', () => this.levels()),
-        this.button(`Collection ${collectionCount(this.bundle, this.save).found}/${collectionCount(this.bundle).total}`, () => this.collection()),
+        this.button(found ? `Collection ${found}/${total}` : 'Collection', () => this.collection()),
         this.atelierButton('Atelier'),
         this.button('Commandes', () => this.controls()),
-        this.bundle.niveaux[TUTORIAL] && this.button('Tuto', () => this.go.play(TUTORIAL)),
+        this.bundle.niveaux[TUTORIAL] && !tutorialFirst && this.button('Tuto', () => this.go.play(TUTORIAL)),
         this.button('Options', () => this.options()),
         this.button('À propos', () => this.about()),
         this.update && this.button('Mettre à jour', this.update)),
@@ -377,16 +381,23 @@ export class Screens {
 
   // ------------------------------------------------------------------ commandes, options, à propos
 
-  /** Toutes les commandes, depuis le menu ou la pause. La colonne de l'appareil en cours ressort. */
-  controls() {
+  /**
+   * Les commandes, depuis le menu ou la pause : la colonne de l'appareil en cours, puis « Autres appareils » pour
+   * les trois, où la sienne ressort.
+   */
+  controls(all = false) {
     const here = ['clavier', 'manette', 'pouce'].indexOf(this.device) + 1;
-    const cell = (tag, text, i) => h(tag, { className: i === here ? 'ici' : '' }, text);
+    const shown = (i) => all || i === 0 || i === here;
+    const cell = (tag, text, i) => shown(i) && h(tag, { className: all && i === here ? 'ici' : '' }, text);
+    const more = !all && this.button('Autres appareils', () => this.controls(true), 'discret');
     this.show('liste commandes',
       h('h2', {}, 'Commandes'),
       h('table', {},
         h('tr', {}, ['', 'Clavier', 'Manette', 'Tactile'].map((c, i) => cell('th', c, i))),
         CONTROLS.map((row) => h('tr', {}, row.map((c, i) => cell('td', c, i))))),
+      more && h('p', { className: 'autres' }, more),
       h('div', { className: 'pied' }, this.back(() => this.go.back())));
+    this.root.querySelector('.pied button')?.focus({ preventScroll: true }); // Entrée revient, comme avant
     this.escape = () => this.go.back();
   }
 
@@ -680,6 +691,18 @@ export function askedFor(asking, guide) {
   return pulse;
 }
 
+/**
+ * La puce de l'attaque spéciale : sa touche sur cet appareil, son nom, et combien il en reste. Au pouce, le nom seul :
+ * la touche et le nombre sont déjà sur le bouton SPÉ. Null sans spéciale.
+ * @returns {{key: string|null, text: string}|null}
+ */
+export function specialChip(special, charges, device) {
+  if (!special) return null;
+  const name = (special.nom || 'Spéciale').replace(/\s*!$/, '');
+  if (device === 'pouce') return { key: null, text: name };
+  return { key: (KEY_NAMES[device] || KEY_NAMES.clavier).speciale, text: ` ${name} × ${charges}` };
+}
+
 export class Hud {
   constructor(bundle) {
     this.bundle = bundle;
@@ -873,9 +896,9 @@ export class Hud {
       this.q('hud-vies').replaceChildren(stack);
       Object.assign(this, { pile, hero: hero.def.id, hp: hero.hp, height: game.stack.length });
     }
-    // L'attaque spéciale : sa touche sur cet appareil, son nom, et combien il en reste.
     const charges = this.q('hud-charges');
-    if (special) charges.replaceChildren(h('kbd', {}, KEY_NAMES[this.device].speciale), ` ${(special.nom || 'Spéciale').replace(/\s*!$/, '')} × ${hero.charges}`);
+    const chip = specialChip(special, hero.charges, this.device);
+    if (chip) charges.replaceChildren(...(chip.key ? [h('kbd', {}, chip.key)] : []), chip.text);
     else charges.replaceChildren();
     charges.classList.toggle('vide', Boolean(special) && hero.charges === 0);
     charges.classList.toggle('demande', pulse.has('special'));

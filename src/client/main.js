@@ -216,7 +216,7 @@ function start(id, level = null, quick = false) {
   const hero = quick && opening ? opening
     : level ? { id: '', source: 'atelier' } : tutorial ? { id: current.level.heros, source: 'tuto' } : startingHero(bundle, save);
   opening = hero;
-  game = new Game(bundle, id, { seed: Math.floor(Math.random() * 1e9), level, hero: hero.id });
+  game = new Game(bundle, id, { seed: Math.floor(Math.random() * 1e9), level, hero: hero.id, tutorial });
   guiding = tutorial;
   guide = null;
   renderer.snap(game);

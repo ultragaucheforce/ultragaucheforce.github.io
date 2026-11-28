@@ -60,10 +60,11 @@ export class Game {
   /**
    * @param {object} bundle   contenu assemblé par `buildContent`
    * @param {string} levelId  identifiant dans `bundle.niveaux`
-   * @param {{seed?: number, invincible?: boolean, level?: object, hero?: string, lives?: number}} opts
+   * @param {{seed?: number, invincible?: boolean, level?: object, hero?: string, lives?: number, tutorial?: boolean}} opts
    *        `level` remplace `bundle.niveaux[levelId]` (Atelier, tests) ;
    *        `hero` : le héros de départ choisi par le joueur (sinon celui du niveau) ;
-   *        `lives` : combien d'exemplaires de ce héros dans la pile de départ (un seul par défaut)
+   *        `lives` : combien d'exemplaires de ce héros dans la pile de départ (un seul par défaut) ;
+   *        `tutorial` : le tuto, dont le cortège de départ part sans pancarte
    */
   constructor(bundle, levelId, opts = {}) {
     const level = opts.level ?? bundle.niveaux?.[levelId];
@@ -119,7 +120,8 @@ export class Game {
     loadLevel(this); // world, hero, checkpoint, enemies, props, decors, boss
     this.stack = Array(opts.lives ?? START_LIVES).fill(this.hero.def.id);
     this.recordTrail();
-    this.addCrowd(level.manif ?? (level.cortege ? 10 : 0));
+    // Dans le tuto, le cortège de départ part sans pancarte : la première note n'en est pas une, elle arrive plus tard.
+    this.addCrowd(level.manif ?? (level.cortege ? 10 : 0), !opts.tutorial);
     this.panic += level.panique ?? 0; // la panique de départ du niveau (`panique`), sous le premier palier
     this.discover('heros', this.hero.def.id);
   }
@@ -604,11 +606,11 @@ export class Game {
 
   // ------------------------------------------------------------ la manif
 
-  /** Des gens rejoignent la manif (recrue, sauvetage, piquet de grève). */
-  addCrowd(n) {
+  /** Des gens rejoignent la manif (recrue, sauvetage, piquet de grève) ; avec `signs`, parfois une pancarte. */
+  addCrowd(n, signs = true) {
     if (!(n > 0)) return;
     this.crowd += Math.round(n);
-    bringSigns(this, n);
+    if (signs) bringSigns(this, n);
     syncCortege(this);
   }
 

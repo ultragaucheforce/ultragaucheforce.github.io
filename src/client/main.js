@@ -204,7 +204,7 @@ function start(id, level = null) {
   // toujours avec le sien, pour que le camarade libéré lance autre chose.
   const tutorial = !level && id === TUTORIAL;
   const hero = level ? { id: '', source: 'atelier' } : tutorial ? { id: current.level.heros, source: 'tuto' } : startingHero(bundle, save);
-  game = new Game(bundle, id, { seed: Math.floor(Math.random() * 1e9), level, hero: hero.id });
+  game = new Game(bundle, id, { seed: Math.floor(Math.random() * 1e9), level, hero: hero.id, tutorial });
   guiding = tutorial;
   guide = null;
   renderer.snap(game);

@@ -1,5 +1,8 @@
-# Mise en ligne sur GitHub Pages — à déclenchement MANUEL uniquement
+# Mise en ligne sur GitHub Pages : à chaque fusion sur main, ou à la main
 # (onglet Actions → « Mise en ligne » → Run workflow).
+#
+# Deux fusions rapprochées : `concurrency` les met en file, une seule mise en ligne à la fois.
+# Celle qui attend est remplacée par la plus récente, et aucune n'est coupée en pleine publication.
 #
 # Avant le premier lancement, le propriétaire du dépôt doit activer Pages :
 # Settings → Pages → Build and deployment → Source : « GitHub Actions ».
@@ -7,6 +10,8 @@
 name: Mise en ligne
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

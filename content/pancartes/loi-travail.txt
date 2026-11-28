@@ -1,5 +1,5 @@
 # Loi Travail (2016) et ordonnances travail (2017) : pancartes vues et slogans scandés, relevés dans la presse.
-# Une ligne = une pancarte : TEXTE | où et quand — source
+# Une ligne = une pancarte : TEXTE | où et quand — lien (vue de ses yeux : le lieu et le jour suffisent)
 DÉSOLÉ, ON EST EN RETARD PARCE QU'ON SORT TOUT JUSTE DU COMICO | vue en France (ville non précisée), avr. 2016 — https://www.letudiant.fr/educpros/actualite/loi-travail-une-mobilisation-en-baisse-entre-partiels-vacances-et-plan-jeunesse.html | rareté: rare | était: DÉSOLÉ, ON EST EN RETARD PARCE QU’ON SORT TOUT JUSTE DU COMICO
 LES FAINÉANTS SONT EN MARCHE | vue en France (ville non précisée), sept. 2017 — https://www.parismatch.be/actualites/politique/2017/09/12/faineants-et-cyniques-quand-macron-donne-a-ses-opposants-leurs-meilleurs-slogans-DUB32BSMWZASFB7XLPTQHWOSXQ/ | rareté: épique
 MACRON, T'ES FOUTU, LES FAINÉANTS SONT DANS LA RUE | vue en France (ville non précisée), sept. 2017 — https://www.parismatch.be/actualites/politique/2017/09/12/faineants-et-cyniques-quand-macron-donne-a-ses-opposants-leurs-meilleurs-slogans-DUB32BSMWZASFB7XLPTQHWOSXQ/

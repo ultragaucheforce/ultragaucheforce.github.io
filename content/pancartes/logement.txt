@@ -1,5 +1,5 @@
 # Manifestations pour le logement : pancartes vues et slogans scandés, relevés dans la presse.
-# Une ligne = une pancarte : TEXTE | où et quand — source
+# Une ligne = une pancarte : TEXTE | où et quand — lien (vue de ses yeux : le lieu et le jour suffisent)
 SAUVEZ DES VIES, LOGEZ DES INFIRMIÈRES | vue à Bayonne, avr. 2023 — https://www.ici.fr/infos/societe/en-direct-logement-au-pays-basque-du-monde-pour-manifester-dans-les-rues-de-bayonne-3843675 | rareté: rare
 LE DROIT D'OCCUPER UN LOGEMENT PASSE AVANT CELUI D'EN POSSÉDER PLUSIEURS | vue à Bayonne, avr. 2023 — https://www.ici.fr/infos/societe/en-direct-logement-au-pays-basque-du-monde-pour-manifester-dans-les-rues-de-bayonne-3843675
 ON EST TOUJOURS LÀ, SANS TOIT NI LOIS | vue à Bayonne, avr. 2023 — https://www.ici.fr/infos/societe/en-direct-logement-au-pays-basque-du-monde-pour-manifester-dans-les-rues-de-bayonne-3843675 | rareté: rare

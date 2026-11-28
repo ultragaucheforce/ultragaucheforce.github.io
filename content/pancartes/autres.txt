@@ -1,5 +1,5 @@
 # Autres mobilisations : pancartes vues et slogans scandés, relevés dans la presse.
-# Une ligne = une pancarte : TEXTE | où et quand — source
+# Une ligne = une pancarte : TEXTE | où et quand — lien (vue de ses yeux : le lieu et le jour suffisent)
 RETRAITE DE SÉNATEUR POUR TOUS ! | vue à Paris, juin 2018 — https://www.tendanceouest.com/actualite-280037-les-retraites-dans-la-rue-pour-protester-contre-la-politique-du-gouvernement | rareté: rare
 BAISSE DES PENSIONS, HAUSSE DES TENSIONS | vue à Marseille, juin 2018 — https://www.tendanceouest.com/actualite-280037-les-retraites-dans-la-rue-pour-protester-contre-la-politique-du-gouvernement
 CANICULE SOCIALE, LE PEUPLE A SOIF DE JUSTICE | vue à Paris, oct. 2022 — https://www.lalibre.be/dernieres-depeches/2022/10/16/la-gauche-defile-a-paris-pour-faire-monter-la-temperature-sociale-CXWP6HSYFBFBPKNB7G7GU7ZV6U/

@@ -64,6 +64,7 @@ Créez votre propre fichier plutôt que de modifier celui d'un autre : deux prop
 - Un robot relit : format, références, sources, tests, build. Ce qui cloche est écrit en français, sur la ligne fautive.
 - Première contribution ? GitHub attend qu'un mainteneur lâche le robot. Patience.
 - Un mainteneur relit à son tour : drôle ? jouable ? vrai et sourcé ? dans [la charte](CHARTE.md) ?
+- Fusionnée, votre proposition part en ligne toute seule, en quelques minutes.
 
 ## Tester chez soi
 

@@ -618,6 +618,16 @@ test('mode invincible : aucun dégât, et la chute ramène au piquet sans coûte
 
 // ---------------------------------------------------------------- boss
 
+test('boss : « pv-boss » règle sa vie en pourcentage de sa fiche ; sans la clé, toute sa fiche', () => {
+  const bundle = fixtureBundle();
+  const arene = bundle.niveaux.arene;
+  const full = new Game(bundle, 'arene', { seed: 4 }).boss;
+  assert.equal(full.hpMax, bundle.boss.gros.pv);
+  const reduced = new Game(bundle, 'arene', { seed: 4, level: { ...arene, 'pv-boss': 60 } }).boss;
+  assert.equal(reduced.hpMax, Math.round(bundle.boss.gros.pv * 0.6));
+  assert.equal(reduced.hp, reduced.hpMax, 'il entre en scène avec toute sa vie réduite');
+});
+
 test('boss : se réveille à l’approche, change de phase, s’éjecte, puis ouvre la sortie', () => {
   const game = new Game(fixtureBundle(), 'arene', { seed: 4, invincible: true });
   const { boss, hero } = game;

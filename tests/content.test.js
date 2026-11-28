@@ -79,6 +79,14 @@ test('symbole de tuile déjà pris', () => {
   });
 });
 
+test('pv-boss : un pourcentage borné, de 20 à 100', () => {
+  const map = [SKY, SKY, SKY, SKY, SKY, SKY, '..D......S..', GROUND];
+  assert.deepEqual(errorsOf('content/niveaux/essai.txt', level(map, 'pv-boss: 60\n')), []);
+  expectError(errorsOf('content/niveaux/essai.txt', level(map, 'pv-boss: 150\n')), {
+    line: 2, message: /« pv-boss » doit être entre 20 et 100 \(reçu : 150\)/,
+  });
+});
+
 test('niveau sans sortie', () => {
   const text = level([SKY, SKY, SKY, SKY, SKY, SKY, '..D.........', GROUND]);
   expectError(errorsOf('content/niveaux/essai.txt', text), { line: 3, message: /Il faut au moins une sortie « S »/ });

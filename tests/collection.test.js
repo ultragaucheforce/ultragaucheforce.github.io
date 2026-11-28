@@ -166,15 +166,18 @@ test('carton héros : un cri qui est la citation, à la casse près, n’est pas
   assert.equal(cryInQuote(bundle, sale), false, 'Sale gosse : la citation, plus longue, reste écrite');
 });
 
-test('fin de niveau : les pancartes d’abord, chaque groupe annoncé avec son nombre', () => {
+test('fin de niveau : les pancartes dans la rangée, avec leur nombre ; tout le reste compté pour la Collection', () => {
   const key = (c) => `${c.kind}:${cardId(c.item)}`;
   const signs = cards.filter((c) => c.kind === 'pancartes').slice(0, 7);
   const others = cards.filter((c) => c.kind !== 'pancartes').slice(0, 22);
-  const groups = wonGroups(bundle, [...others, ...signs].map(key));
-  assert.deepEqual(groups.map((g) => g.label), ['7 pancartes débloquées', 'Aussi débloqué : 22']);
-  assert.deepEqual(groups[0].cards.map(key), signs.map(key));
-  assert.deepEqual(groups[1].cards.map(key), others.map(key), 'le reste garde l’ordre des rayons');
-  assert.deepEqual(wonGroups(bundle, [key(signs[0])]).map((g) => g.label), ['1 pancarte débloquée'], 'sans autre carte, pas de seconde étiquette');
-  assert.deepEqual(wonGroups(bundle, others.slice(0, 3).map(key)).map((g) => g.label), ['3 cartes débloquées'], 'sans pancarte, pas de « Aussi »');
-  assert.deepEqual(wonGroups(bundle, [key(others[0])]).map((g) => g.label), ['1 carte débloquée']);
+  const won = wonGroups(bundle, [...others, ...signs].map(key));
+  assert.equal(won.label, '7 pancartes débloquées');
+  assert.equal(won.more, '+ 22 dans la Collection');
+  assert.deepEqual(won.signs.map(key), signs.map(key));
+  assert.deepEqual(won.rest.map(key), others.map(key), 'rien n’est perdu : le reste garde l’ordre des rayons');
+  assert.equal(won.shelf, others[0].shelf, 'le bouton ouvre le rayon de la première d’entre elles');
+  const one = wonGroups(bundle, [key(signs[0])]);
+  assert.deepEqual([one.label, one.more], ['1 pancarte débloquée', null], 'sans autre carte, pas de bouton');
+  const none = wonGroups(bundle, others.slice(0, 3).map(key));
+  assert.deepEqual([none.label, none.more, none.signs.length], [null, '+ 3 dans la Collection', 0], 'sans pancarte, le bouton seul');
 });

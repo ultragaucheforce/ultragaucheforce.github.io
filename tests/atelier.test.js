@@ -3,12 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { loadContent } from '../tools/content.mjs';
-import { checkLevel } from '../src/content/rules.js';
+import { loadContent, readContentFiles } from '../tools/content.mjs';
+import { buildContent, checkLevel } from '../src/content/rules.js';
 import {
   TEMPLATE, MAX, MIN, History, readLevel, writeLevel, getField, setField, legendOf, paint, line, box, resize,
   cellOfError, plain, proposal,
 } from '../src/client/atelier-modele.js';
+import { PANCARTE_TEMPLATE, pancarteProposal } from '../src/client/proposer.js';
 
 const { bundle } = loadContent();
 const DIR = new URL('../content/niveaux/', import.meta.url);
@@ -330,10 +331,36 @@ test('un réglage s’écrit à sa place dans l’en-tête', () => {
 });
 
 test('proposer : un lien prérempli tant que la fiche est courte', () => {
-  const short = proposal('https://github.com/x/y', TEMPLATE, 'Grève générale à Égletons !');
+  const short = proposal('https://github.com/x/y', TEMPLATE, 'Grève générale à Égletons !', { tag: 'k3f9' });
   assert.ok(short.filled);
-  assert.match(short.url, /^https:\/\/github\.com\/x\/y\/new\/main\/content\/niveaux\?filename=greve-generale-a-egletons\.txt&value=titre/);
-  const long = proposal('https://github.com/x/y', levels[0][1], 'Long');
+  assert.match(short.url, /^https:\/\/github\.com\/x\/y\/new\/main\/content\/niveaux\?filename=greve-generale-a-egletons-k3f9\.txt&value=titre/);
+  const long = proposal('https://github.com/x/y', levels[0][1], 'Long', { tag: 'k3f9' });
   assert.equal(long.filled, false);
-  assert.ok(long.url.endsWith('filename=long.txt'));
+  assert.match(long.url, /filename=long-/);
+});
+
+test('proposer : la fiche porte une ligne « auteur: », le fichier un nom que personne d’autre n’aura', () => {
+  // sans auteur : la ligne à remplir, et un suffixe au hasard
+  const blank = proposal('https://github.com/x/y', TEMPLATE, 'Mon niveau');
+  assert.match(blank.text, /^auteur: ton pseudo$/m);
+  assert.equal(decodeURIComponent(blank.url.split('&value=')[1]), blank.text);
+  assert.match(blank.url, /filename=mon-niveau-[a-z0-9]{4}\.txt&/);
+  assert.notEqual(blank.url, proposal('https://github.com/x/y', TEMPLATE, 'Mon niveau').url);
+  assert.deepEqual(check(readLevel(blank.text)).errors, []);
+  // avec auteur : son nom, gardé tel quel dans la fiche
+  const signed = proposal('https://github.com/x/y', writeLevel(setField(readLevel(TEMPLATE), 'auteur', 'Camille B.')), 'Mon niveau');
+  assert.match(signed.text, /^auteur: Camille B\.$/m);
+  assert.doesNotMatch(signed.text, /ton pseudo/);
+  assert.match(signed.url, /filename=mon-niveau-camille-b\.txt&/);
+});
+
+test('proposer une pancarte : un fichier prérempli, la forme la plus simple, un nom à soi', () => {
+  const url = pancarteProposal('https://github.com/x/y', { day: new Date(2026, 10, 28), tag: 'k3f9' });
+  assert.equal(url, `https://github.com/x/y/new/main/content/pancartes?filename=vues-2026-11-28-k3f9.txt&value=${encodeURIComponent(PANCARTE_TEMPLATE)}`);
+  assert.ok(PANCARTE_TEMPLATE.split('\n').filter(Boolean).length <= 3);
+  assert.match(PANCARTE_TEMPLATE, /^[^#|]+ \| vue à [^—]+$/m, 'un lieu et une date, sans lien');
+  assert.notEqual(pancarteProposal('https://github.com/x/y'), pancarteProposal('https://github.com/x/y'));
+  // le gabarit tel quel est une fiche valide
+  const path = 'content/pancartes/vues-2026-11-28-k3f9.txt';
+  assert.deepEqual(buildContent([...readContentFiles(), { path, text: PANCARTE_TEMPLATE }]).errors.filter((e) => e.file === path), []);
 });

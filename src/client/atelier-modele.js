@@ -9,6 +9,7 @@
 // Un modèle ne se modifie pas : chaque geste en renvoie un nouveau (annuler = reprendre l'ancien).
 
 import { LEGEND, MARKERS } from '../content/rules.js';
+import { token } from './proposer.js';
 
 export const MIN = { w: 10, h: 8 };
 export const MAX = { w: 400, h: 60 };
@@ -282,16 +283,23 @@ export function cellOfError(model, error) {
 /** Le message d'une erreur, sans la lettre de la fiche : ici, on ne voit que des images. */
 export const plain = (message) => message.replace(/ « [DS] »/g, '');
 
-const slug = (text) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mon-niveau';
+const slug = (text, empty = 'mon-niveau') => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || empty;
 
 /**
- * L'adresse GitHub qui crée le fichier du niveau. `filled` : la fiche tient dans le lien ; sinon, il faut la coller.
- * @returns {{url: string, filled: boolean}}
+ * L'adresse GitHub qui crée le fichier du niveau. `filled` : la fiche tient dans le lien ; sinon, il faut la coller
+ * (`text`, la fiche à coller). La fiche porte toujours une ligne `auteur:`, et le nom du fichier celui de l'auteur,
+ * ou à défaut quatre caractères au hasard : deux contributeurs ne proposent pas le même fichier.
+ * @param {{tag?: string}} o  le suffixe sans auteur (fixé dans les tests)
+ * @returns {{url: string, filled: boolean, text: string}}
  */
-export function proposal(repo, text, title) {
-  const base = `${repo}/new/main/content/niveaux?filename=${encodeURIComponent(`${slug(title)}.txt`)}`;
-  const full = `${base}&value=${encodeURIComponent(text)}`;
-  return full.length <= MAX_URL ? { url: full, filled: true } : { url: base, filled: false };
+export function proposal(repo, text, title, { tag = token() } = {}) {
+  const model = readLevel(text);
+  const author = model ? getField(model, 'auteur') : '';
+  const signed = model && !author ? writeLevel(setField(model, 'auteur', 'ton pseudo')) : text;
+  const name = `${slug(title)}-${(author && slug(author, '')) || tag}`;
+  const base = `${repo}/new/main/content/niveaux?filename=${encodeURIComponent(`${name}.txt`)}`;
+  const full = `${base}&value=${encodeURIComponent(signed)}`;
+  return full.length <= MAX_URL ? { url: full, filled: true, text: signed } : { url: base, filled: false, text: signed };
 }
 
 /**

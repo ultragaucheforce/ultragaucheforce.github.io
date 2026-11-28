@@ -1,5 +1,5 @@
 // Les doigts : un pouce posé reste suivi d'un écran à l'autre (carton d'un camarade, pause, « Recommencer »),
-// et celui qu'on lève entre-temps ne reste pas appuyé.
+// et celui qu'on lève entre-temps ne reste pas appuyé ; un appui bref sur SAUT ou SPÉ compte même levé avant d'être lu.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -109,4 +109,43 @@ test('la page perd la main : les doigts sont relâchés, comme les touches', () 
   finger('pointermove', 5, stick.x + 31, stick.y);
   assert.equal(input.actions().right, false, 'oublié jusqu’à un nouvel appui');
   finger('pointerup', 5, stick.x + 31, stick.y);
+});
+
+/** Les sauts des quatre prochaines lectures : [jump, jumpPressed] de chacune. */
+const jumps = () => Array.from({ length: 4 }, () => {
+  const a = input.actions();
+  return [a.jump, a.jumpPressed];
+});
+const tapped = [[true, true], [true, false], [true, false], [false, false]];
+
+test('doigt posé puis levé sur SAUT entre deux lectures : le saut part, tenu trois pas', () => {
+  const jump = at('jump');
+  finger('pointerdown', 6, jump.x, jump.y);
+  finger('pointerup', 6, jump.x, jump.y);
+  assert.deepEqual(jumps(), tapped);
+});
+
+test('manche poussé en haut puis relâché entre deux lectures : le saut part aussi', () => {
+  finger('pointerdown', 7, stick.x, stick.y);
+  finger('pointermove', 7, stick.x, stick.y - (ZONES.lift + 4));
+  finger('pointerup', 7, stick.x, stick.y - (ZONES.lift + 4));
+  assert.deepEqual(jumps(), tapped);
+});
+
+test('SPÉ touchée puis levée entre deux lectures : la spéciale part une fois', () => {
+  const special = at('special');
+  finger('pointerdown', 8, special.x, special.y);
+  finger('pointerup', 8, special.x, special.y);
+  assert.deepEqual([input.actions().special, input.actions().special], [true, false]);
+});
+
+test('un appui sur SAUT fait sous un carton ne part pas en jeu', () => {
+  screen('card');
+  const jump = at('jump');
+  finger('pointerdown', 10, jump.x, jump.y);
+  finger('pointerup', 10, jump.x, jump.y);
+  key('keydown', 'Space');
+  key('keyup', 'Space');
+  screen('playing');
+  assert.deepEqual(jumps(), [[false, false], [false, false], [false, false], [false, false]]);
 });

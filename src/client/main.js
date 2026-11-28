@@ -422,6 +422,7 @@ function frame(now) {
     // Arrêt sur image : les pas sont sautés, pas rattrapés ; l'image reste, la secousse continue.
     hold = Math.max(0, hold - dt);
     acc = PHASE;
+    input.poll(); // la manette reste lue : Start met en pause, et un appui fait pendant l'arrêt part au pas suivant
   } else if (mode === 'playing' || demo) {
     acc += dt;
     let steps = 0;

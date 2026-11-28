@@ -32,7 +32,7 @@ const BLOOM = 0.3; // secondes pour que la fleur d'une unité hors service pouss
 const MAX_FLOATERS = 4; // textes flottants à l'écran en même temps, au plus : le plus ancien s'efface
 const FADE = 0.25; // secondes pour qu'un texte flottant évincé s'efface
 const CHANT_TIME = 2.4; // secondes à l'écran du slogan scandé au passage d'un palier
-const CHANT_SIZE = 14; // sa taille, en pixels du jeu
+const CHANT_SIZE = 11; // sa taille, en pixels du jeu
 const TIER_GLOW = [null, '#f4f4f4', '#ffe08a', '#f6c21c']; // la traînée des tracts à chaque palier de la manif
 const TIER_SHAKE = 7; // la secousse du passage d'un palier
 const MIN_TEXT = 11; // taille d'un texte du monde à l'écran, en pixels CSS, au moins : lisible sur téléphone
@@ -482,11 +482,11 @@ export class Renderer {
     const age = CHANT_TIME - chant.t;
     const grow = this.reduced ? 1 : Math.min(1, 0.85 + age * 1.5);
     const size = CHANT_SIZE * grow;
-    const width = this.viewW * 0.86 / (this.fit(size) / size);
-    const box = this.textBox(chant.text, 0, 0, size, width);
-    const rows = box.lines;
+    const width = this.viewW * 0.8 / (this.fit(size) / size);
+    const rows = this.textBox(chant.text, 0, 0, size, width).lines;
     const lh = this.fit(size) * 1.1;
-    const y = Math.max(this.ceiling() + (rows - 1) * lh + 4, this.viewH * 0.3);
+    const top = Math.max(this.ceiling(), this.noteBox ? this.noteBox.y1 : 0) + 4; // sous le HUD et la note de déblocage
+    const y = Math.max(top + (rows - 1) * lh, this.viewH * 0.3);
     this.label(chant.text, this.viewW / 2, y, { size, width, color: '#f6c21c', alpha: Math.min(1, chant.t / 0.4) });
   }
 

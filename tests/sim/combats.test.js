@@ -5,6 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureBundle, flat, play, run, settle } from './helpers.js';
 import { FEEL } from '../../src/sim/hero.js';
+import { TELL, tellTime } from '../../src/sim/boss.js';
+import { BOSS_ATTACKS } from '../../src/sim/behaviors.js';
+import { Game, DT } from '../../src/sim/game.js';
+import { botActions } from '../../src/sim/bot.js';
 
 const enemy = (id) => ({ type: 'ennemi', id });
 const of = (events, type) => events.filter((e) => e.type === type);
@@ -223,3 +227,95 @@ test('jamais d’impasse : gazée sans relâche devant une ligne jusqu’à n’
   assert.equal(line.state, 'done');
   assert.equal(crowd, 1, 'il ne restait plus qu’une personne quand elle a cédé');
 });
+
+// ---------------------------------------------------------------- le boss annonce ses coups
+
+// Des boss d'essai plus coriaces (pv 150) pour de longs combats : changements de phase, boss assis qui se lève ;
+// « vif » attaque toutes les 0,4 puis 0,64 s, plus vite que deux préavis.
+function toughBosses() {
+  const fb = fixtureBundle();
+  const tough = (def, extra = {}) => ({ ...def, pv: 150, ...extra });
+  const vif = tough(fb.boss.gros, { id: 'vif', phases: [{ ...fb.boss.gros.phases[0], rythme: 0.4 }, { ...fb.boss.gros.phases[1], rythme: 0.64 }] });
+  return { ...fb, boss: { gros: tough(fb.boss.gros), assis: tough(fb.boss.assis), vif } };
+}
+
+/** Le robot invincible se bat contre `boss` dans l'arène : le pas de chaque attaque lancée, la fin, le tirage suivant. */
+function attackSteps(bundle, boss, seed) {
+  const game = new Game(bundle, 'arene', { seed, invincible: true, level: { ...bundle.niveaux.arene, boss } });
+  const seen = [];
+  let step = 0;
+  const runs = Object.fromEntries(Object.entries(BOSS_ATTACKS).map(([name, a]) => [name, a.run]));
+  for (const [name, a] of Object.entries(BOSS_ATTACKS)) {
+    a.run = (...args) => {
+      seen.push(`${step}:${name}`);
+      return runs[name](...args);
+    };
+  }
+  try {
+    const memory = {};
+    while (game.status === 'playing' && step < 60 * 240) {
+      game.step(botActions(game, memory));
+      game.events.length = 0;
+      step++;
+    }
+  } finally {
+    for (const [name, a] of Object.entries(BOSS_ATTACKS)) a.run = runs[name];
+  }
+  return [step, game.rng.next(), seen.join(' ')];
+}
+
+// Enregistré AVANT les préavis (origin/main à c6062c8) : [pas de fin, tirage suivant de game.rng, pas:attaque…].
+const BEFORE_TELL = {
+  'gros/1': [1562, 0.38835551869124174, '150:salve 241:charge 416:salve 507:charge 682:salve 773:salve 845:invocation 917:pluie 989:salve 1061:invocation 1133:pluie 1205:salve 1277:invocation 1349:pluie'],
+  'gros/3': [1416, 0.9148596783634275, '138:salve 229:charge 404:salve 495:charge 670:pluie 742:salve 814:invocation 886:pluie 958:salve 1030:invocation 1102:pluie 1174:salve'],
+  'assis/1': [1470, 0.6927437745034695, '150:salve 210:salve 270:salve 330:salve 390:salve 450:salve 510:charge 654:salve 714:charge 858:salve 918:charge 1062:salve 1122:charge 1209:salve 1269:charge'],
+  'assis/3': [1408, 0.6014824726153165, '138:salve 198:salve 258:salve 318:salve 378:salve 438:salve 498:charge 642:salve 702:charge 846:salve 906:charge 1050:salve 1110:charge'],
+  'vif/1': [1744, 0.12016563094221056, '150:salve 175:charge 284:salve 309:charge 418:salve 443:charge 552:salve 577:charge 686:salve 711:charge 820:salve 845:salve 884:invocation 923:pluie 962:salve 1001:invocation 1040:pluie 1079:salve 1118:invocation 1157:pluie 1196:salve 1235:invocation 1274:pluie 1313:salve 1352:invocation 1391:pluie 1430:salve 1469:invocation 1508:pluie'],
+  'vif/3': [1464, 0.8794123681727797, '138:salve 163:charge 272:salve 297:charge 406:salve 431:charge 540:salve 565:charge 674:salve 713:invocation 752:pluie 791:salve 830:invocation 869:pluie 908:salve 947:invocation 986:pluie 1025:salve 1064:invocation 1103:pluie 1142:salve 1181:invocation 1220:pluie 1259:salve'],
+};
+
+test('boss : chaque attaque part au même pas qu’avant les préavis, et la suite du hasard ne bouge pas', () => {
+  const bundle = toughBosses();
+  for (const [key, before] of Object.entries(BEFORE_TELL)) {
+    const [boss, seed] = key.split('/');
+    assert.deepEqual(attackSteps(bundle, boss, Number(seed)), before, `${key} : pas des attaques, fin du combat et tirage suivant`);
+  }
+});
+
+test('boss : un préavis de TELL secondes avant chaque attaque, qui dit laquelle ; moitié du rythme s’il est plus court', () => {
+  assert.equal(TELL, 0.4);
+  assert.equal(tellTime(1.5), TELL);
+  assert.equal(tellTime(0.64), 0.32, 'Bolloré en phase 3 : le préavis ne dure que la moitié du rythme');
+  for (const [boss, phase] of [['gros', 1.5], ['vif', 0.4]]) {
+    const game = play(flat({ width: 40, boss, draw: (put, ground) => put(ground, 26, 'Y') }), { bundle: toughBosses(), invincible: true });
+    const b = game.boss;
+    const tells = [];
+    const attacks = [];
+    const shots = new Set();
+    let told = null;
+    let state = b.state;
+    for (let step = 0; step < 60 * 8 && attacks.length < 4; step++) {
+      // Le héros s'approche, puis attend à distance : le boss alterne salve et charge.
+      const events = run(game, 1, (i, g) => ({ right: g.boss.x - g.hero.x > 120 }));
+      if (b.tell && !told) tells.push({ step, name: b.tell, event: of(events, 'boss').find((e) => e.state === 'tell') });
+      told = b.tell;
+      const fresh = game.projectiles.filter((p) => p.owner === b && !shots.has(p));
+      fresh.forEach((p) => shots.add(p));
+      if (fresh.length) attacks.push({ step, name: 'salve', after: b.tell });
+      if (b.state === 'charge' && state !== 'charge') attacks.push({ step, name: 'charge', after: b.tell });
+      state = b.state;
+    }
+    assert.ok(attacks.length >= 3, `${boss} : il attaque plusieurs fois`);
+    assert.deepEqual(attacks.map((a) => a.name).slice(0, 2), ['salve', 'charge']);
+    attacks.forEach((a, k) => {
+      const t = tells[k];
+      assert.ok(t, `${boss} : l’attaque n° ${k + 1} a son préavis`);
+      assert.equal(t.name, a.name, 'le préavis dit quelle attaque vient');
+      assert.equal(a.after, null, 'le coup parti, le préavis s’éteint');
+      assert.deepEqual({ type: t.event?.type, state: t.event?.state, attack: t.event?.attack }, { type: 'boss', state: 'tell', attack: a.name });
+      const wait = (a.step - t.step) * DT;
+      assert.ok(Math.abs(wait - tellTime(phase)) <= DT + 1e-9, `${boss} : ${wait.toFixed(3)} s entre le préavis et le coup`);
+    });
+  }
+});
+

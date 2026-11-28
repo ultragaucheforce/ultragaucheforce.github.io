@@ -7,6 +7,7 @@ import { crown, hand, seated, sprite } from './sprites.js';
 import { withKeys } from './input.js';
 import { dodge } from './consigne.js';
 import { KETTLE_FLOOR } from '../sim/enemy.js';
+import { tellTime } from '../sim/boss.js';
 import { wordBox } from '../sim/projectile.js';
 
 const TILE = 16;
@@ -856,7 +857,11 @@ export class Renderer {
     const flinch = e.flash > 0 && !still ? (e.hitDir || 0) * (e.flash > 0.06 ? 2 : 1) : 0;
     const cough = !still && stunned && e.daze === 'gaz' && Math.floor(this.clock * 12 + e.x) % 3 === 0 ? 1 : 0;
     const shoved = !still && e.push > 0 && Math.floor(this.clock * 16) % 2 ? 1 : 0; // une ligne que la manif pousse tremble
-    this.actor(e, rows, { flash: e.flash > 0, dx: flinch + cough + shoved, ...(set && { flip: false }) });
+    // L'élan d'une charge déjà sommée : il recule de 2 pixels et clignote (effets réduits : blanc, sans clignoter).
+    const braced = e.rush?.phase === 'sommation' && e.warned;
+    const blink = braced && (still || Math.floor(this.clock * 12) % 2 === 0);
+    const back = braced ? -e.facing * 2 : 0;
+    this.actor(e, rows, { flash: e.flash > 0 || blink, dx: flinch + cough + shoved + back, ...(set && { flip: false }) });
     const top = e.y + e.h - (rows?.length || e.h) - this.cy;
     if (e.aim) (e.aim.straight ? this.windup(e) : this.aim(e));
     if (e.rush?.phase === 'ruee') {
@@ -1216,10 +1221,25 @@ export class Renderer {
     } else {
       const moving = b.state === 'charge' || Math.abs(b.vx || 0) > 1;
       const flicker = b.flash > 0 && Math.floor(this.clock * 24) % 2 === 0; // coups reçus : scintille, sans rester blanc
-      this.actor(b, moving ? s.marche1 || s.repos : s.repos, { flash: flicker, dy: Math.round(Math.sin(this.clock * 3) * 1.5) });
+      // Le préavis d'une charge : il recule de 2 pixels et clignote (effets réduits : blanc, sans clignoter).
+      const braced = b.tell === 'charge';
+      const blink = braced && (this.reduced || Math.floor(this.clock * 12) % 2 === 0);
+      this.actor(b, moving ? s.marche1 || s.repos : s.repos, {
+        flash: flicker || blink, dx: braced ? -b.facing * 2 : 0, dy: Math.round(Math.sin(this.clock * 3) * 1.5),
+      });
+      if (b.tell && !braced) this.bossTell(b);
     }
     const say = this.bossSay;
     if (b.bubble && say) this.label(b.bubble.text, say.x, say.y, { size: 7, color: '#1a1c2c', bg: '#f6c21c', width: 150 });
+  }
+
+  /** Le préavis d'une salve, d'une pluie, d'une invocation : un « ! » rouge devant lui, qui grossit jusqu'au coup. */
+  bossTell(b) {
+    const total = tellTime(b.def.phases[b.phase].rythme);
+    const grown = Math.max(0, Math.min(1, 1 - b.timer / total));
+    const blink = !this.reduced && Math.floor(this.clock * 14) % 2; // effets réduits : rouge, sans clignoter
+    const x = b.facing > 0 ? b.x + b.w + 6 : b.x - 6;
+    this.label('!', x - this.cx, b.y + b.h * 0.4 - 8 - this.cy, { size: 9 + 5 * grown, color: blink ? '#f4f4f4' : '#e43b44' });
   }
 
   /**

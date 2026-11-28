@@ -1,5 +1,5 @@
 # Mobilisations de soignants : pancartes vues et slogans scandés, relevés dans la presse.
-# Une ligne = une pancarte : TEXTE | où et quand — source
+# Une ligne = une pancarte : TEXTE | où et quand — lien (vue de ses yeux : le lieu et le jour suffisent)
 BLOUSE BLANCHE, COLÈRE NOIRE | vue à Paris, mai 2020 — https://www.ici.fr/infos/societe/blouse-blanche-colere-noire-les-soignants-collent-leur-colere-sur-les-murs-de-paris-1589877172
 NI HÉROS, NI ESCLAVE | vue à Paris, mai 2020 — https://www.ici.fr/infos/societe/blouse-blanche-colere-noire-les-soignants-collent-leur-colere-sur-les-murs-de-paris-1589877172
 INFIRMIERS MÉPRISÉS, PATIENTS EN DANGER | scandé à Paris, nov. 2016 — https://www.ouest-france.fr/sante/greve-dans-les-hopitaux-les-blouses-blanches-dans-la-rue-4597396

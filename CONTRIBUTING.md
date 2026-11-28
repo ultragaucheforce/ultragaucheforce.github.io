@@ -3,7 +3,7 @@
 Ici, on ajoute une pancarte comme on ajoute un niveau : sans code, sans rien installer.
 
 > [!TIP]
-> Le plus court chemin : [une pancarte vue en manif](docs/ajouter-une-blague.md), une ligne de texte. Ou un niveau, dessiné dans l'Atelier du jeu.
+> Le plus court chemin : [une pancarte vue en manif](docs/ajouter-une-blague.md), une ligne de texte, le lieu et le jour. Ou un niveau, dessiné dans l'Atelier du jeu.
 
 | Je veux… | Où | Guide |
 |---|---|---|
@@ -49,7 +49,7 @@ Sur la carte d'un personnage ou d'un lieu, trois clés font le texte :
 | `fiche` | un fait sourcé de `content/fiches/` ; répétable |
 | `origine` | une phrase, s'il reste quelque chose à dire |
 
-Une pancarte, un slogan ou un bandeau porte sa source sur sa ligne : `TEXTE | où et quand — lien`. Sa rareté (commune, rare, épique, légendaire) se choisit à la main, sur la créativité, l'originalité et le comique : `| rareté: épique` au bout de la ligne. Sans ce champ, la ligne est commune. Vous pouvez en proposer une ; la relecture la garde ou la change ([le détail](docs/ajouter-une-blague.md#la-rareté)).
+Une pancarte, un slogan ou un bandeau porte sa source sur sa ligne : `TEXTE | où et quand — lien`. Une pancarte ou un slogan vu de vos yeux : le lieu et le jour suffisent, `TEXTE | vue à Paris, 22 nov. 2026`. Sa rareté (commune, rare, épique, légendaire) se choisit à la main, sur la créativité, l'originalité et le comique : `| rareté: épique` au bout de la ligne. Sans ce champ, la ligne est commune. Vous pouvez en proposer une ; la relecture la garde ou la change ([le détail](docs/ajouter-une-blague.md#la-rareté)).
 
 ## Proposer depuis GitHub
 

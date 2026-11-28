@@ -1,5 +1,5 @@
 # Gilets jaunes : pancartes vues et slogans scandés, relevés dans la presse.
-# Une ligne = une pancarte : TEXTE | où et quand — source
+# Une ligne = une pancarte : TEXTE | où et quand — lien (vue de ses yeux : le lieu et le jour suffisent)
 MARRE DES VOLEURS | vue à Flers, janv. 2019 — https://www.ouest-france.fr/societe/gilets-jaunes/flers-ce-que-les-pancartes-des-gilets-jaunes-racontent-du-mouvement-6197609
 PETIT PAPA MACRON, ARRÊTE DE PRENDRE NOTRE POGNON, POUR LE FILER AUX GRANDS PATRONS | vue à Paris, déc. 2018 — https://www.ouest-france.fr/societe/gilets-jaunes/corteges-slogans-heurts-ce-qu-il-faut-retenir-de-l-acte-vii-des-gilets-jaunes-6154607 | rareté: rare
 POLICE PARTOUT, JUSTICE NULLE PART | scandé au Mans, mars 2019 — https://www.ici.fr/infos/societe/plus-de-500-gilets-jaunes-defilent-au-mans-de-nombreux-slogans-contre-les-forces-de-l-ordre-1553361655

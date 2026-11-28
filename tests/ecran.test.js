@@ -1202,3 +1202,37 @@ test('sans place au-dessus d’une pancarte levée, un slogan la laisse levée e
   frame(1);
   assert.ok(r.raised.has(m), 'le gain passé, elle se relève');
 });
+
+test('au pouce, la bulle du drone ne se pose pas dans la bande du panneau lu : elle passe dessous', async () => {
+  const { botActions } = await import('../src/sim/bot.js');
+  const { TUTORIAL } = await import('../src/client/collection.js');
+  const { classList } = document.body;
+  const contains = classList.contains;
+  classList.contains = (name) => name === 'tactile'; // au pouce
+  try {
+    const game = new Game(bundle, TUTORIAL, { seed: 7, invincible: true, tutorial: true });
+    const r = renderer(5 / 3);
+    Object.assign(r, { tutorial: true, device: 'pouce', signTop: 30 });
+    r.snap(game);
+    let board = null;
+    const signBoard = r.signBoard.bind(r);
+    r.signBoard = (...args) => (board = signBoard(...args));
+    const memo = {};
+    let seen = 0;
+    for (let i = 0; i < 60 * 120 && game.status === 'playing' && seen < 30; i++) {
+      game.step(botActions(game, memo));
+      game.events.length = 0;
+      r.follow(game);
+      r.tick(DT);
+      board = null;
+      r.draw(game, DT);
+      const drone = game.enemies.find((e) => e.def.id === 'drone' && e.bubble && !/REC/.test(e.bubble.text));
+      if (!drone || !board || !r.voice || !/PANIQUE TV/.test(board.text)) continue;
+      seen++;
+      assert.ok(r.voice.y0 >= board.box.y1, `la bulle « ${drone.bubble.text} » sous le panneau (pas ${i})`);
+    }
+    assert.ok(seen > 0, 'le drone a parlé pendant que son panneau était à l’écran');
+  } finally {
+    classList.contains = contains;
+  }
+});

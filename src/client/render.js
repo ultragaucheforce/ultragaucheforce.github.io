@@ -422,6 +422,10 @@ export class Renderer {
     this.voice = talker ? this.textBox(talker.bubble.text, talker.x + talker.w / 2 - cx, talker.y - 10 - cy, 5.5, 80) : null;
     // Sous la note de déblocage, la voix descend juste sous elle.
     this.voiceDy = this.voice && note && overlaps(this.voice, note) ? note.y1 + 2 - this.voice.y0 : 0;
+    // Au pouce, tant que le panneau lu est à l'écran, la voix (la bulle du drone) ne se pose pas dans sa bande : elle
+    // passe dessous, comme la bulle du boss.
+    const band = board && this.voice && document.body.classList.contains('tactile') ? board.box : null;
+    if (band && this.voice.y0 + this.voiceDy < band.y1 && this.voice.y1 + this.voiceDy > band.y0) this.voiceDy = band.y1 + 2 - this.voice.y0;
     if (this.voiceDy) Object.assign(this.voice, { y0: this.voice.y0 + this.voiceDy, y1: this.voice.y1 + this.voiceDy });
     if (this.voice) this.boxes.push(this.voice);
     this.combatBefore(game); // les coups se lisent : les pancartes du cortège s'effacent devant eux

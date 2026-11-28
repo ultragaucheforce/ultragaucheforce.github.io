@@ -155,15 +155,18 @@ test('collection : la note d’une rencontre dit ce que fait l’ennemi ou la re
   }
 });
 
-test('carton héros : un cri qui est la citation, à la casse près, n’est pas écrit deux fois', () => {
+test('carton héros : un cri qui est la citation, ou qui y est pris, à la casse près, n’est pas écrit deux fois', () => {
   const melenchon = Object.values(bundle.heros).find((h) => h.cri && /république, c.est moi/i.test(h.cri));
   assert.ok(melenchon && cryInQuote(bundle, melenchon), 'Mélenchon : le cri est sa citation');
+  // Le Supercalculateur : « FACTUELLEMENT FAUX ! » est la fin de sa citation ; la ligne ne garde que la signature.
+  const bompard = bundle.heros.bompard;
+  assert.ok(/factuellement faux/i.test(bundle.citations[bompard.citation].texte) && cryInQuote(bundle, bompard), 'Bompard : le cri est pris dans la citation');
   // Ponctuée autrement (« ! » au lieu de « . »), la citation reste écrite.
   assert.equal(cryInQuote(bundle, bundle.heros.aubry), false, 'Aubry : ponctuation différente, la citation reste');
-  // Une citation plus longue que le cri reste entière : jamais une citation coupée.
+  // Un cri ponctué autrement que le morceau de citation qu'il reprend n'y est pas pris : la citation reste écrite.
   const sale = bundle.heros['sale-gosse'];
   assert.ok(/vivement 2027/i.test(sale.cri) && bundle.citations[sale.citation].texte.length > sale.cri.length);
-  assert.equal(cryInQuote(bundle, sale), false, 'Sale gosse : la citation, plus longue, reste écrite');
+  assert.equal(cryInQuote(bundle, sale), false, 'Sale gosse : « VIVEMENT 2027 ! » contre « Vivement 2027, … » : la citation reste écrite');
 });
 
 test('fin de niveau : les pancartes dans la rangée, avec leur nombre ; tout le reste compté pour la Collection', () => {

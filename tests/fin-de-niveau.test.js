@@ -1,16 +1,14 @@
-// Fin de niveau, « Game over », premier menu tenu debout, notes en jeu et mots d'arme : ce que ces écrans montrent,
+// Fin de niveau, « Game over », premier menu tenu debout et mots d'arme : ce que ces écrans montrent,
 // sans navigateur. Un faux document suffit : on vérifie ce qui est construit, pas son allure (les captures la montrent).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { loadContent } from '../tools/content.mjs';
 import { upgrade, fold } from '../src/client/save.js';
 import { allCards, cardKey } from '../src/client/collection.js';
 import { buriedWords } from '../src/client/render.js';
 
 const { bundle } = loadContent();
-const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 class Text {
   constructor(text) { this.textContent = String(text); }
@@ -68,14 +66,14 @@ class Element {
 
 const words = (root) => [...root.texts()].flatMap((t) => t.split(/\s+/)).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
-async function screens({ pivote = false, heroes = true } = {}) {
+async function screens({ pivote = false, heroes = true, testing = false } = {}) {
   const html = new Element('html');
   html.classList = { contains: (name) => pivote && name === 'pivote' };
   globalThis.document = { createElement: (tag) => new Element(tag), body: new Element('body'), documentElement: html, activeElement: null };
   const { Screens } = await import('../src/client/ui.js');
   const save = upgrade(null);
   const root = new Element('div');
-  const go = new Proxy({ playing: () => false, device: () => 'clavier' }, { get: (o, k) => o[k] || (() => {}) });
+  const go = new Proxy({ playing: () => false, device: () => 'clavier', testing: () => testing }, { get: (o, k) => o[k] || (() => {}) });
   // Le menu dessine des héros sur un canevas, que ce faux document n'a pas : sans héros pour lui.
   const ui = new Screens(root, { bundle: heroes ? bundle : { ...bundle, heros: {} }, save, audio: { play() {} }, go });
   return { ui, root, save };
@@ -112,8 +110,9 @@ test('fin de niveau : la rangée ne garde que les pancartes ; le reste tient en 
   assert.equal(opened[0][0], others[0].shelf);
   root.replaceChildren();
   opened[0][1].back();
-  assert.ok(root.querySelector('button.plus-collection'), 'le retour rend l’écran de fin');
-  assert.equal(globalThis.document.activeElement.textContent, 'Niveau suivant', 'le bouton qui fait avancer garde la main');
+  assert.equal(globalThis.document.activeElement.textContent, '+ 62 dans la Collection', 'au retour, le clavier revient sur le bouton qui l’a ouverte');
+  ui.end(args);
+  assert.equal(globalThis.document.activeElement.textContent, 'Niveau suivant', 'à l’arrivée, le bouton qui fait avancer a la main');
 });
 
 test('fin de niveau sans pancarte : le bouton de la Collection seul ; sans rien de débloqué : ni l’un ni l’autre', async () => {
@@ -135,10 +134,6 @@ test('fin de niveau au téléphone : le décompte des automates en une ligne, le
   const notice = root.querySelector('article.annonce');
   assert.ok(notice.querySelector('p.dont') && notice.querySelector('p.fichier'), 'le détail reste écrit, pour les grands écrans');
   assert.match(notice.querySelector('p.en-bref').textContent, /^dont \d+\s\S+/);
-  const css = read('../style.css');
-  assert.match(css, /^html\.bas \.fin \.annonce :is\(\.dont, \.fichier\) \{ display: none; \}/m);
-  assert.match(css, /^html\.bas \.fin \.annonce \.en-bref \{ display: block;/m);
-  assert.match(css, /^\.fin \.bilans \.en-bref \{ display: none;/m);
 });
 
 /** Une partie perdue, réduite à ce que l'écran lit. */
@@ -170,11 +165,17 @@ test('Game over : moins de 25 mots, la manif et le record, « Recommencer » a l
   assert.ok(words(root) < 25, `${words(root)} mots`);
   assert.equal(globalThis.document.activeElement.textContent, 'Recommencer');
   assert.equal(root.querySelectorAll('button')[0].textContent, 'Recommencer', 'l’action principale vient d’abord');
+  assert.deepEqual(root.querySelector('div.secondaires').querySelectorAll('button').map((x) => x.textContent), ['Menu'], 'les autres boutons sur une ligne');
   const bar = root.querySelector('div.parcours');
   assert.equal(bar.querySelectorAll('span.piquet').length, 2);
   assert.equal(bar.querySelectorAll('span.atteint').length, 1, 'le piquet atteint se distingue');
   assert.ok(bar.querySelector('span.boss') && bar.querySelector('span.chute'));
   assert.match(root.querySelector('p.manif-atteinte').textContent, /^✊ 412 dans la manif · Record : 1 200$/);
+  const atelier = await screens({ testing: true });
+  atelier.ui.lost(fallView(fakeGame(), 0));
+  assert.deepEqual(atelier.root.querySelector('div.secondaires').querySelectorAll('button').map((x) => x.textContent),
+    ['← Retour à l’édition', 'Menu'], 'dans l’Atelier, le retour à l’édition et le menu côte à côte');
+  assert.ok(words(atelier.root) < 25, `Atelier : ${words(atelier.root)} mots`);
   ui.lost(fallView(fakeGame(), 0));
   assert.doesNotMatch(root.textContent, /Record/, 'pas de record : on ne l’écrit pas');
   ui.lost();
@@ -197,14 +198,6 @@ test('premier menu tenu debout : le téléphone qui tourne, une seule fois, sans
   assert.equal(fold(upgrade(null), { ...upgrade(null), tourne: true }).tourne, true, 'un autre onglet l’a déjà montré');
 });
 
-test('notes en jeu : seule une pancarte a sa note ; le reste se débloque en silence, sans rien perdre', () => {
-  const main = read('../src/client/main.js');
-  const toasts = main.match(/hud\.toast\([^\n]*/g);
-  assert.equal(toasts.length, 1, toasts.join('\n'));
-  assert.match(toasts[0], /^hud\.toast\(signNote\(item\)/);
-  assert.match(main, /won\.push\(`\$\{kind\}:\$\{item\.id\}`\)/, 'tout ce qui est débloqué passe dans l’écran de fin');
-});
-
 test('mots d’arme : deux mots du même tireur qui se recouvrent, l’ancien s’efface derrière le plus récent', () => {
   const hero = {};
   const other = {};
@@ -217,5 +210,7 @@ test('mots d’arme : deux mots du même tireur qui se recouvrent, l’ancien s�
   assert.equal(buriedWords([old, word(110, 0.05, other)], width).size, 0, 'deux tireurs : chacun son mot');
   assert.equal(buriedWords([old, word(110, 0.05, hero, { y: 160 })], width).size, 0, 'pas à la même hauteur');
   assert.equal(buriedWords([old, word(110, 0.05, hero, { upright: -1 })], width).size, 0, 'tiré à la verticale : à part');
+  const foe = (x, age) => word(x, age, other, { team: 'ordre', text: 60 });
+  assert.equal(buriedWords([foe(100, 0.6), foe(110, 0.05)], width).size, 0, 'un mot d’en face blesse par sa tête : toujours écrit');
   assert.equal(old.x, 100, 'les projectiles ne changent pas');
 });

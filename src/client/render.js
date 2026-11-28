@@ -77,23 +77,21 @@ const isWalkingAutomaton = (def) => def.camp === 'automates' && def.deplacement 
 // toujours : la pancarte qu'ils touchent se baisse un instant. Les slogans, eux, laissent la pancarte levée. »
 const leads = (f) => Boolean(f.gain || f.lead);
 
-/** Le milieu d'un mot lancé, là où il s'écrit : un mot d'en face s'écrit sur sa boîte entière (`wordBox`). */
-const wordMiddle = (p) => (p.text ? wordBox(p).x + wordBox(p).w / 2 : p.x + p.w / 2);
-
 /**
- * Deux mots du même tireur qui se recouvrent à l'écran (le héros court derrière ses « DÉSOBÉISSONS ! ») : l'ancien
- * s'efface derrière le plus récent, au lieu de donner « DÉSOBÉISSONS !S ! ». Le dessin seulement : les projectiles et
- * leurs boîtes ne changent pas. Les mots tirés à la verticale ne sont pas concernés.
+ * Deux mots de notre camp, du même tireur, qui se recouvrent à l'écran (le héros court derrière ses
+ * « DÉSOBÉISSONS ! ») : l'ancien s'efface derrière le plus récent, au lieu de donner « DÉSOBÉISSONS !S ! ». Le dessin
+ * seulement : les projectiles et leurs boîtes ne changent pas. Un mot d'en face (`team: 'ordre'`) blesse par sa tête :
+ * il s'écrit toujours. Les mots tirés à la verticale ne sont pas concernés.
  * @param {(p: object) => number} width  la largeur du mot écrit, en pixels du jeu
  * @returns {Set<object>} les mots à ne pas écrire à cette image
  */
 export function buriedWords(projectiles, width) {
-  const words = projectiles.filter((p) => p.word && p.owner && !p.dead && !p.upright);
+  const words = projectiles.filter((p) => p.word && p.team !== 'ordre' && !p.text && p.owner && !p.dead && !p.upright);
   const buried = new Set();
   for (const old of words) {
     const covered = words.some((p) => p !== old && p.owner === old.owner && p.age < old.age
       && Math.abs(p.y - old.y) < (p.h + old.h) / 2 + 4
-      && Math.abs(wordMiddle(p) - wordMiddle(old)) < (width(p) + width(old)) / 2);
+      && Math.abs(p.x + p.w / 2 - (old.x + old.w / 2)) < (width(p) + width(old)) / 2);
     if (covered) buried.add(old);
   }
   return buried;

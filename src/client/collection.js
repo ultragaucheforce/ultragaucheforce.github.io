@@ -301,16 +301,6 @@ function recruitTrait(item) {
   return `+ ${item.apport} dans la manif`;
 }
 
-/**
- * Ce que fait un ennemi ou une recrue, pour la note de sa première rencontre (« Débloqué : AG · manif × 2 ») ;
- * '' pour les autres cartes, ou un ennemi sans trait. Les mêmes faits que sur sa carte, deux au plus pour un ennemi.
- */
-export function trait(kind, item) {
-  if (kind === 'ennemis') return enemyTraits(item).slice(0, 2).join(' · ');
-  if (kind === 'recrues') return recruitTrait(item);
-  return '';
-}
-
 /** Les lignes de chiffres et de traits sous une carte de la Collection. */
 export function facts(kind, item) {
   if (kind === 'heros') {

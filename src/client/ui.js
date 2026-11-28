@@ -637,8 +637,8 @@ export class Screens {
         fall.best ? h('span', {}, ` · Record\u00a0: ${n(fall.best)}`) : null),
       h('p', { className: 'convaincre' }, 'Qui sont les 3 personnes que tu vas convaincre d’ici avril 2027\u00a0?'),
       this.button('Recommencer', () => this.go.restart(), 'gros'),
-      this.editButton(),
-      this.button('Menu', () => this.go.quit(), 'discret'));
+      // Les boutons d'à côté sur une ligne : au téléphone, tout tient dans le panneau, Atelier compris.
+      h('div', { className: 'secondaires' }, this.editButton('discret'), this.button('Menu', () => this.go.quit(), 'discret')));
   }
 
   /**
@@ -658,8 +658,13 @@ export class Screens {
     const { parts, file } = injuryReport(hurt, makeRng(seed));
     // Espaces insécables : « ne reste pas seul en fin de ligne, » et ; ne commencent pas la suivante.
     const tight = (text) => text.replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»');
-    // La Collection ouverte d'ici y revient : « ← Retour » rend cet écran tel quel.
-    const openShelf = (shelf) => this.collection(shelf || undefined, { back: () => this.end(args) });
+    // La Collection ouverte d'ici y revient : « ← Retour » rend cet écran tel quel, le clavier sur le bouton qui l'a ouverte.
+    const openShelf = (shelf) => this.collection(shelf || undefined, {
+      back: () => {
+        this.end(args);
+        this.root.querySelector('.plus-collection')?.focus({ preventScroll: true });
+      },
+    });
     this.show('fin',
       h('h2', {}, 'Niveau terminé ', h('small', {}, `${level.titre} · ${minutes}`)),
       h('div', { className: 'bilans' },

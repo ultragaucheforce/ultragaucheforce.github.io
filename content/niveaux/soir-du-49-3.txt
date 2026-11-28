@@ -7,7 +7,7 @@ fiche: dechets-paris-10-000-tonnes
 fond: ville
 cortege: oui
 heros: melenchon
-camarades: sale-gosse
+camarades: tyrannogauchiste | sale-gosse
 nasse.ennemi: robot-bouclier
 nasse.nombre: 3
 nasse.vitesse: 20

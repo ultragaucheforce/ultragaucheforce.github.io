@@ -1,0 +1,5 @@
+nom: Tuile qui cède
+zzfx: .5,.15,150,,.01,.06,4,2,-3,,,,,.8,,.15,,.5,.02
+volume: 0.45
+auteur: xsbfh
+licence: CC0-1.0

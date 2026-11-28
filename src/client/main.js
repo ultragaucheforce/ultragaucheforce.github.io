@@ -17,6 +17,7 @@ import { measure, runStarted, runEnded, heroRescued } from './mesure.js';
 import { loadSave, storeSave, discover, isFound, followSystemMotion, tutorialDone } from './save.js';
 import { TUTORIAL, nextStep, startingHero, cardName, citationOfWord, levelOrder, signNote, taxShocks, trait } from './collection.js';
 import { registerServiceWorker } from './sw-register.js';
+import { holdAfter, isTileBreak, stereo } from './poids.js';
 
 // Le contenu, parti dès index.html. S'il n'arrive pas, la mesure le compte (l'erreur, elle, suit son cours).
 const bundle = await (async () => (await (window.contentRequest ?? fetch('content.json'))).json())().catch((error) => {
@@ -52,6 +53,8 @@ let visited = null; // le niveau lancé, tant qu'il n'est ni gagné ni quitté :
 let run = null; // la partie en cours, pour la mesure : { level, mode, hero, playing } (`mesure.js`)
 let guiding = false; // dans le tuto, les panneaux attendent le geste (`consigne.js`)
 let guide = null; // la consigne en cours
+let opening = null; // le héros de départ de la tentative en cours : « Recommencer » repart avec lui
+let hold = 0; // l'arrêt sur image en cours, en secondes : la simulation attend, l'image reste (`poids.js`)
 // Le temps d'écran pas encore joué. Il repart d'un quart de pas, jamais de zéro : à 60 Hz, une image dure un pas,
 // et un reste nul laisserait le moindre écart d'horloge jouer tantôt zéro pas, tantôt deux (le décor saute).
 const PHASE = DT / 4;
@@ -103,7 +106,12 @@ const screens = new Screens(screenRoot, {
   go: {
     play: (id) => start(id),
     resume: () => setMode('playing'),
-    restart: () => (custom ? start(null, custom) : start(current.id)),
+    // Depuis la pause ou le « Game over », la partie repart tout de suite ; le carton d'ouverture
+    // (changement de héros) et « Rejouer » après une victoire repassent par le carton.
+    restart: () => {
+      const quick = (mode === 'paused' && !begin) || (mode === 'over' && visited === current?.id);
+      return custom ? start(null, custom, quick) : start(current.id, null, quick);
+    },
     checkpoint: () => {
       game.respawn();
       renderer.snap(game);
@@ -141,6 +149,7 @@ function setMode(next) {
   input.active = next === 'playing';
   input.card = next === 'card';
   acc = PHASE;
+  hold = 0;
 }
 
 /** Fond du menu : une vraie partie, jouée par le robot de test. */
@@ -195,7 +204,8 @@ function collectCortege() {
   for (const m of game.cortege) if (m.kind === 'drapeau') collect('drapeaux', m.label, true);
 }
 
-function start(id, level = null) {
+/** @param {boolean} quick  « Recommencer » depuis la pause ou le « Game over » : même héros de départ, sans carton */
+function start(id, level = null, quick = false) {
   const again = current?.id === (id ?? 'atelier'); // « Recommencer » : ce qui a déjà été débloqué dans ce niveau reste
   endRun('abandoned', again ? 'recommencer' : 'autre_niveau');
   custom = level;
@@ -203,7 +213,9 @@ function start(id, level = null) {
   // Dans l'Atelier, on essaie le niveau avec le héros que dit sa fiche, pas celui de la sauvegarde ; le tuto part
   // toujours avec le sien, pour que le camarade libéré lance autre chose.
   const tutorial = !level && id === TUTORIAL;
-  const hero = level ? { id: '', source: 'atelier' } : tutorial ? { id: current.level.heros, source: 'tuto' } : startingHero(bundle, save);
+  const hero = quick && opening ? opening
+    : level ? { id: '', source: 'atelier' } : tutorial ? { id: current.level.heros, source: 'tuto' } : startingHero(bundle, save);
+  opening = hero;
   game = new Game(bundle, id, { seed: Math.floor(Math.random() * 1e9), level, hero: hero.id });
   guiding = tutorial;
   guide = null;
@@ -234,7 +246,8 @@ function start(id, level = null) {
     radio.play(current.id, current.level.musique, { restart: visited === current.id });
     visited = current.id;
   };
-  screens.intro(current.level, () => begin?.(), game.hero.def.id, !level && !tutorial);
+  if (quick) begin();
+  else screens.intro(current.level, () => begin?.(), game.hero.def.id, !level && !tutorial);
 }
 
 let atelier = null; // le module de l'Atelier, chargé à sa première ouverture : le menu n'en a pas besoin
@@ -340,11 +353,18 @@ async function win() {
   won = []; // rejouer ce niveau repart d'une rangée vide
 }
 
+/** Un son placé là où il arrive : à gauche ou à droite de la caméra, moins fort hors de l'écran. */
+function placed(x, volume = 1) {
+  const where = stereo(x, renderer.cam.x, renderer.viewW);
+  return { pan: where.pan, volume: volume * where.volume };
+}
+
 /** Réagit aux événements émis par la simulation pendant un pas. */
 function handle(events) {
   renderer.absorb(events);
   for (const e of events) {
-    if (e.type === 'sfx') audio.play(e.id);
+    if (e.type === 'sfx') audio.play(e.id, placed(e.x));
+    else if (isTileBreak(e)) audio.play('tuile', placed(e.x));
     else if (e.type === 'headline') {
       hud.banner(e.text, e.credit);
       collect('manchettes', e.text, true);
@@ -398,7 +418,11 @@ function frame(now) {
   if (mode !== 'playing') input.pollMenu();
   if (!game) return;
   const demo = mode === 'menu';
-  if (mode === 'playing' || demo) {
+  if (hold > 0 && mode === 'playing') {
+    // Arrêt sur image : les pas sont sautés, pas rattrapés ; l'image reste, la secousse continue.
+    hold = Math.max(0, hold - dt);
+    acc = PHASE;
+  } else if (mode === 'playing' || demo) {
     acc += dt;
     let steps = 0;
     while (acc >= DT && steps < 6 && (mode === 'playing' || mode === 'menu')) {
@@ -410,9 +434,14 @@ function frame(now) {
       renderer.follow(game); // la caméra avance avec le monde, pas à pas
       const events = game.events.splice(0);
       if (demo) renderer.absorb(events);
-      else handle(events);
+      else {
+        handle(events);
+        hold = holdAfter(events, hold, save.options.sobre);
+        if (hold > 0) break; // le coup qui vient de porter fige l'image tout de suite
+      }
     }
     if (steps === 6) acc = PHASE; // onglet ralenti : on ne rattrape pas le retard
+    if (hold > 0) acc = PHASE;
     renderer.tick(dt);
     if (demo && game.status !== 'playing') attract();
   }

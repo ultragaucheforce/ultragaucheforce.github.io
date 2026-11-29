@@ -3,6 +3,8 @@
 
 import { hitsSolid } from '../sim/physics.js';
 import { TILE } from '../sim/world.js';
+import { FEEL } from '../sim/hero.js';
+import { DT } from '../sim/game.js';
 
 /** Touches par POSITION sur le clavier (identiques en AZERTY et QWERTY). */
 const KEYS = {
@@ -14,6 +16,8 @@ const KEYS = {
   KeyK: 'special', KeyC: 'special', ShiftLeft: 'special', ShiftRight: 'special',
 };
 export const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'fire', 'special'];
+/** Les directions : seules à compter en jeu quand on les a enfoncées en pause ou sur un carton. Haut, c'est le saut. */
+const STEER = new Set(['left', 'right', 'down']);
 
 /**
  * Le nom court de chaque commande, tel qu'il est à l'écran sur chaque appareil. Les panneaux s'en servent :
@@ -96,9 +100,10 @@ export const padInUse = (pad) => PAD_BUTTONS.some((i) => pad.buttons[i]?.pressed
 /**
  * Les zones tactiles, en fractions de l'écran tenu en paysage.
  * Moitié gauche : un manche flottant, là où le pouce se pose. Moitié droite : chaque bouton ne répond que dans un
- * cercle autour de lui, à peine plus grand que son disque ; ailleurs, rien. Un doigt qui glisse garde son action
- * tant qu'il n'est pas entré dans le cercle de l'autre bouton ; posé dans le vide, il ne fait rien jusqu'à entrer
- * dans celui de TIR ou de SAUT. TIR glissé vers le haut, le tir vise en haut. SPÉ ne répond qu'à un doigt posé sur elle.
+ * cercle autour de lui, à peine plus grand que son disque, et posé dans la bande entre TIR et SAUT, un doigt fait les
+ * deux ; ailleurs, rien. Un doigt qui glisse garde son action tant qu'il n'est pas entré dans le cercle de l'autre
+ * bouton ; posé dans le vide, il ne fait rien jusqu'à entrer dans celui de TIR ou de SAUT. TIR glissé vers le haut, le
+ * tir vise en haut. SPÉ ne répond qu'à un doigt posé sur elle.
  */
 export const ZONES = {
   split: 0.5, // frontière entre le manche et les actions
@@ -151,12 +156,23 @@ function under(x, y, view, actions) {
 }
 
 /**
+ * Le doigt est-il dans la bande entre TIR et SAUT : à moins d'un rayon de cercle du segment qui joint leurs centres ?
+ * Hors de leurs cercles, c'est l'espace entre les deux boutons, large comme eux.
+ */
+function between(x, y, view) {
+  const { unit, fire, jump } = spots(view);
+  const [dx, dy] = [fire.x - jump.x, fire.y - jump.y];
+  const t = Math.max(0, Math.min(1, ((x - jump.x) * dx + (y - jump.y) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(x - (jump.x + t * dx), y - (jump.y + t * dy)) <= Math.min(ring('fire'), ring('jump')) * unit;
+}
+
+/**
  * Ce que fait un doigt de droite là où il se pose : `special`, `jump`, `fire`, `jump fire` à cheval entre les deux
- * (seulement là où leurs cercles se recouvrent, ce qui n'arrive pas sur un téléphone), ou `''` : hors des cercles, rien.
+ * (dans la bande qui les sépare, ou là où leurs cercles se recouvrent), ou `''` : ailleurs, rien.
  */
 function landing(x, y, view) {
   const [first, second] = under(x, y, view, ['special', 'jump', 'fire']);
-  if (!first) return '';
+  if (!first) return between(x, y, view) ? 'jump fire' : '';
   if (second && first.action !== 'special' && second.action !== 'special' && second.d - first.d < ZONES.both) return 'jump fire';
   return first.action;
 }
@@ -326,6 +342,17 @@ export function freshJump(sources, memo) {
 
 /** Un saut tapé puis relâché avant d'être lu reste tenu autant de pas (3 pas de 1/60 s : un appui de 50 ms). */
 const TAP_STEPS = 3;
+/**
+ * Au pouce (SAUT, ou le manche poussé en haut), un appui sur le saut compte au moins autant de pas, comptés depuis le
+ * décollage : 10 pas de 1/60 s, 167 ms, de quoi passer un muret de deux tuiles avec chaque héros, Dinos compris.
+ * Tenu plus longtemps, il saute plus haut.
+ */
+const THUMB_STEPS = 10;
+/**
+ * Un tap fait en l'air juste avant d'atterrir est retenu par la simulation (`FEEL.buffer`) : le saut reste tenu en
+ * attendant le décollage, au plus autant de pas que cette mémoire, et ses `THUMB_STEPS` ne partent qu'avec lui.
+ */
+const TAKEOFF_STEPS = Math.ceil(FEEL.buffer / DT) + 1;
 
 export class Input {
   /** @param {HTMLElement} pad  la surface tactile : elle couvre tout l'écran de jeu */
@@ -345,8 +372,9 @@ export class Input {
     this.climb = {}; // au pouce, le mur que le héros grimpe (voir `climbAssist`)
     this.jumps = {}; // ce qui tenait le saut au pas d'avant (voir `freshJump`)
     // Les appuis faits en jeu depuis la dernière lecture (`actions`), même déjà relâchés : un appui bref fait entre
-    // deux images longues, ou pendant un arrêt sur image, n'est jamais perdu. `hold` : les pas où le saut reste tenu.
-    this.taps = { jump: false, special: false, hold: 0 };
+    // deux images longues, ou pendant un arrêt sur image, n'est jamais perdu. `thumb` : le saut vient du pouce.
+    // `hold` : les pas où le saut reste tenu.
+    this.taps = { jump: false, thumb: false, special: false, hold: 0, wait: 0 };
     this.padWas = {}; // la manette à sa dernière lecture : ses nouveaux appuis sont notés (voir `gamepad`)
     // L'appareil dont on montre les touches : le dernier qui a servi.
     this.device = document.body.classList.contains('tactile') ? 'pouce' : 'clavier';
@@ -364,8 +392,15 @@ export class Input {
       if (e.code === 'KeyP') return e.repeat || this.onPause();
       const action = KEYS[e.code];
       if (!action) return;
-      // Enfoncée hors partie (Entrée sur « C'est parti », une flèche dans un menu, en pause) : elle ne compte pas
-      // en jeu, répétitions comprises, tant qu'on ne l'a pas relâchée. Sous le carton d'un camarade, si (voir plus haut).
+      // Une direction (← → ↓) enfoncée hors partie, en pause ou sur le carton d'ouverture, compte dès la reprise si elle
+      // est encore tenue : le héros part dans le sens qu'on tient.
+      if (!this.active && STEER.has(action)) {
+        this.keys[e.code] = action;
+        return;
+      }
+      // Les autres (Entrée sur « C'est parti », Espace, ↑, tir, spéciale) ne comptent pas en jeu, répétitions
+      // comprises, tant qu'on ne les a pas relâchées : rien ne part par erreur. Sous le carton d'un camarade, si (voir
+      // plus haut).
       if (!this.active && !this.card && !e.repeat) this.menuKeys.add(e.code);
       if (!this.active || this.menuKeys.has(e.code)) return;
       // En jeu, la répétition compte aussi : une touche tenue reprend après une perte de focus sans être réappuyée.
@@ -443,7 +478,7 @@ export class Input {
     this.button = Boolean(touchActions(points.filter((p) => !p.stick), view).jump); // SAUT, sous le pouce droit
     this.lever = Boolean(touchActions(points.filter((p) => p.stick), view).jump); // le manche poussé en haut
     // Un doigt qui entre sur SAUT ou SPÉ, ou pousse le manche en haut : un appui, noté pour le prochain pas.
-    if ((this.button && !was.button) || (this.lever && !was.lever)) this.tap('jump');
+    if ((this.button && !was.button) || (this.lever && !was.lever)) this.tap('jump', true);
     if (this.touch.special && !was.special) this.tap('special');
     for (const mark of this.marks) mark.classList.toggle('appuye', Boolean(this.touch[mark.dataset.action]));
     // La flèche de TIR s'allume quand le tir part vraiment en haut : sans avancer (la règle de la simulation, partout).
@@ -476,13 +511,17 @@ export class Input {
     }
     this.refreshTouch();
     // Un appui noté appartient au pas qui suit : un changement d'écran l'oublie, il ne part pas à la reprise.
-    this.taps = { jump: false, special: false, hold: 0 };
+    this.taps = { jump: false, thumb: false, special: false, hold: 0, wait: 0 };
   }
 
-  /** Note un appui fait en pleine partie (`jump`, `special`, ou les actions d'une touche : `jump up`). */
-  tap(actions) {
+  /**
+   * Note un appui fait en pleine partie (`jump`, `special`, ou les actions d'une touche : `jump up`).
+   * @param {boolean} [thumb]  l'appui vient du pouce : le saut compte alors au moins `THUMB_STEPS` pas
+   */
+  tap(actions, thumb = false) {
     if (!this.active) return; // un appui fait dans un menu ou sous un carton ne part jamais en jeu
     for (const a of actions.split(' ')) if (a === 'jump' || a === 'special') this.taps[a] = true;
+    if (thumb) this.taps.thumb = true;
   }
 
   /** Note l'appareil qui vient de servir ; s'il change, les touches affichées changent avec lui. */
@@ -605,16 +644,35 @@ export class Input {
     if (this.button) sources.push('SAUT');
     const fresh = freshJump(sources, this.jumps);
     // Les appuis notés depuis la dernière lecture. Un saut déjà relâché reste tenu trois pas : la hauteur d'un appui
-    // de 50 ms, pas un bond d'un seul pas. Encore tenu, il saute comme d'habitude.
+    // de 50 ms, pas un bond d'un seul pas. Encore tenu, il saute comme d'habitude. Au pouce, l'appui reste tenu au
+    // moins 167 ms depuis le décollage, qu'il ait été bref, à cheval sur un pas, ou fait en l'air juste avant
+    // d'atterrir : un tap au pouce fait le même bond (à un pas près), sauf s'il est coupé par une pause ou un carton.
     const { taps } = this;
-    if (taps.jump && !sources.length) taps.hold = TAP_STEPS;
-    if (taps.hold > 0) {
+    if (taps.jump && !sources.length) taps.hold = Math.max(taps.hold, TAP_STEPS);
+    if (taps.thumb) {
+      taps.hold = THUMB_STEPS;
+      taps.wait = game?.hero ? TAKEOFF_STEPS : 0;
+      taps.vy = game?.hero.vy ?? 0;
+    }
+    // En attendant le décollage, le compte ne part pas. Décollé au pas d'avant : la vitesse vient de passer vers le
+    // haut d'un coup, ce que la pesanteur ne fait jamais ; ce pas-là comptait déjà.
+    if (taps.wait > 0 && game?.hero) {
+      const { vy } = game.hero;
+      if (vy < 0 && vy < taps.vy - 1) taps.wait = 0;
+      else {
+        taps.wait--;
+        taps.hold = THUMB_STEPS;
+        taps.vy = vy;
+      }
+    }
+    // Le pas où l'aide à la grimpe relâche le saut, pour rebondir contre le mur, il reste relâché.
+    if (taps.hold > 0 && !this.climb.let) {
       out.jump = true;
       taps.hold--;
     }
     out.jumpPressed = (fresh || taps.jump) && out.jump;
     if (taps.special) out.special = true;
-    taps.jump = taps.special = false;
+    taps.jump = taps.thumb = taps.special = false;
     return out;
   }
 }

@@ -3,8 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { flat, play, run, settle } from './helpers.js';
-import { DT } from '../../src/sim/game.js';
+import { DT, Game } from '../../src/sim/game.js';
 import { TILE } from '../../src/sim/world.js';
+import { loadContent } from '../../tools/content.mjs';
 
 const standing = (opts) => settle(play(flat({ width: 80, height: 16, ...opts })));
 
@@ -49,6 +50,14 @@ test('saut variable : relâcher tôt donne un petit bond', () => {
   const tap = jump(standing(), 2).height;
   assert.ok(tap < full - 1, `petit bond ${tap.toFixed(2)} contre ${full.toFixed(2)} tuiles`);
   assert.ok(tap > 0.3, 'un appui bref décolle quand même');
+});
+
+test('un saut tapé, tenu trois pas comme le garde `Input`, monte d’au moins 22 px pour aubry', () => {
+  // Le vrai Aubry (3,6 tuiles) : la hauteur promise à un appui bref, celle d'un appui de 50 ms.
+  const { bundle } = loadContent();
+  const game = settle(new Game(bundle, 'essai', { level: flat({ width: 80, height: 16, heros: 'aubry' }), hero: 'aubry', invincible: true }));
+  const { height } = jump(game, 3);
+  assert.ok(height * TILE >= 22, `bond de ${(height * TILE).toFixed(1)} px`);
 });
 
 /** Plateforme surélevée à gauche : le héros part du haut et peut en tomber. */

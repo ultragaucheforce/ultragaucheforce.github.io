@@ -326,6 +326,11 @@ export function freshJump(sources, memo) {
 
 /** Un saut tapé puis relâché avant d'être lu reste tenu autant de pas (3 pas de 1/60 s : un appui de 50 ms). */
 const TAP_STEPS = 3;
+/**
+ * Au pouce (SAUT, ou le manche poussé en haut), un appui sur le saut compte au moins autant de pas, à partir du premier
+ * pas qui le lit : 9 pas de 1/60 s, 150 ms, les trois quarts du saut complet. Tenu plus longtemps, il saute plus haut.
+ */
+const THUMB_STEPS = 9;
 
 export class Input {
   /** @param {HTMLElement} pad  la surface tactile : elle couvre tout l'écran de jeu */
@@ -345,8 +350,9 @@ export class Input {
     this.climb = {}; // au pouce, le mur que le héros grimpe (voir `climbAssist`)
     this.jumps = {}; // ce qui tenait le saut au pas d'avant (voir `freshJump`)
     // Les appuis faits en jeu depuis la dernière lecture (`actions`), même déjà relâchés : un appui bref fait entre
-    // deux images longues, ou pendant un arrêt sur image, n'est jamais perdu. `hold` : les pas où le saut reste tenu.
-    this.taps = { jump: false, special: false, hold: 0 };
+    // deux images longues, ou pendant un arrêt sur image, n'est jamais perdu. `thumb` : le saut vient du pouce.
+    // `hold` : les pas où le saut reste tenu.
+    this.taps = { jump: false, thumb: false, special: false, hold: 0 };
     this.padWas = {}; // la manette à sa dernière lecture : ses nouveaux appuis sont notés (voir `gamepad`)
     // L'appareil dont on montre les touches : le dernier qui a servi.
     this.device = document.body.classList.contains('tactile') ? 'pouce' : 'clavier';
@@ -443,7 +449,7 @@ export class Input {
     this.button = Boolean(touchActions(points.filter((p) => !p.stick), view).jump); // SAUT, sous le pouce droit
     this.lever = Boolean(touchActions(points.filter((p) => p.stick), view).jump); // le manche poussé en haut
     // Un doigt qui entre sur SAUT ou SPÉ, ou pousse le manche en haut : un appui, noté pour le prochain pas.
-    if ((this.button && !was.button) || (this.lever && !was.lever)) this.tap('jump');
+    if ((this.button && !was.button) || (this.lever && !was.lever)) this.tap('jump', true);
     if (this.touch.special && !was.special) this.tap('special');
     for (const mark of this.marks) mark.classList.toggle('appuye', Boolean(this.touch[mark.dataset.action]));
     // La flèche de TIR s'allume quand le tir part vraiment en haut : sans avancer (la règle de la simulation, partout).
@@ -476,13 +482,17 @@ export class Input {
     }
     this.refreshTouch();
     // Un appui noté appartient au pas qui suit : un changement d'écran l'oublie, il ne part pas à la reprise.
-    this.taps = { jump: false, special: false, hold: 0 };
+    this.taps = { jump: false, thumb: false, special: false, hold: 0 };
   }
 
-  /** Note un appui fait en pleine partie (`jump`, `special`, ou les actions d'une touche : `jump up`). */
-  tap(actions) {
+  /**
+   * Note un appui fait en pleine partie (`jump`, `special`, ou les actions d'une touche : `jump up`).
+   * @param {boolean} [thumb]  l'appui vient du pouce : le saut compte alors au moins `THUMB_STEPS` pas
+   */
+  tap(actions, thumb = false) {
     if (!this.active) return; // un appui fait dans un menu ou sous un carton ne part jamais en jeu
     for (const a of actions.split(' ')) if (a === 'jump' || a === 'special') this.taps[a] = true;
+    if (thumb) this.taps.thumb = true;
   }
 
   /** Note l'appareil qui vient de servir ; s'il change, les touches affichées changent avec lui. */
@@ -605,16 +615,19 @@ export class Input {
     if (this.button) sources.push('SAUT');
     const fresh = freshJump(sources, this.jumps);
     // Les appuis notés depuis la dernière lecture. Un saut déjà relâché reste tenu trois pas : la hauteur d'un appui
-    // de 50 ms, pas un bond d'un seul pas. Encore tenu, il saute comme d'habitude.
+    // de 50 ms, pas un bond d'un seul pas. Encore tenu, il saute comme d'habitude. Au pouce, l'appui reste tenu au
+    // moins 150 ms dès le pas qui le lit, qu'il ait été bref ou à cheval sur un pas : tout tap fait le même bond.
     const { taps } = this;
-    if (taps.jump && !sources.length) taps.hold = TAP_STEPS;
-    if (taps.hold > 0) {
+    if (taps.jump && !sources.length) taps.hold = Math.max(taps.hold, TAP_STEPS);
+    if (taps.thumb) taps.hold = THUMB_STEPS;
+    // Le pas où l'aide à la grimpe relâche le saut, pour rebondir contre le mur, il reste relâché.
+    if (taps.hold > 0 && !this.climb.let) {
       out.jump = true;
       taps.hold--;
     }
     out.jumpPressed = (fresh || taps.jump) && out.jump;
     if (taps.special) out.special = true;
-    taps.jump = taps.special = false;
+    taps.jump = taps.thumb = taps.special = false;
     return out;
   }
 }

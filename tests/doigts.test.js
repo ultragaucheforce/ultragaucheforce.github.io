@@ -37,6 +37,8 @@ function browser() {
 
 const { pad, finger, key } = browser();
 const { Input, ZONES } = await import('../src/client/input.js');
+const { TILE } = await import('../src/sim/world.js');
+const { flat, play, settle } = await import('./sim/helpers.js');
 const input = new Input(pad);
 input.active = true;
 /** Ce que main.js fait à chaque changement d'écran (`setMode`) : `'playing'`, `'card'`, `'paused'`… */
@@ -111,25 +113,71 @@ test('la page perd la main : les doigts sont relâchés, comme les touches', () 
   finger('pointerup', 5, stick.x + 31, stick.y);
 });
 
-/** Les sauts des quatre prochaines lectures : [jump, jumpPressed] de chacune. */
-const jumps = () => Array.from({ length: 4 }, () => {
+/** « Appui bref = saut utile » : au pouce, un appui sur le saut compte au moins 150 ms, 9 pas, dès le pas qui le lit. */
+const tapped = [[true, true], ...Array(8).fill([true, false]), [false, false]];
+/** Les sauts des `n` prochaines lectures : [jump, jumpPressed] de chacune. */
+const jumps = (n = tapped.length) => Array.from({ length: n }, () => {
   const a = input.actions();
   return [a.jump, a.jumpPressed];
 });
-const tapped = [[true, true], [true, false], [true, false], [false, false]];
 
-test('doigt posé puis levé sur SAUT entre deux lectures : le saut part, tenu trois pas', () => {
+test('doigt posé puis levé sur SAUT entre deux lectures : le saut part, tenu 150 ms', () => {
   const jump = at('jump');
   finger('pointerdown', 6, jump.x, jump.y);
   finger('pointerup', 6, jump.x, jump.y);
   assert.deepEqual(jumps(), tapped);
 });
 
-test('manche poussé en haut puis relâché entre deux lectures : le saut part aussi', () => {
+test('manche poussé en haut puis relâché entre deux lectures : le saut part aussi, tenu 150 ms', () => {
   finger('pointerdown', 7, stick.x, stick.y);
   finger('pointermove', 7, stick.x, stick.y - (ZONES.lift + 4));
   finger('pointerup', 7, stick.x, stick.y - (ZONES.lift + 4));
   assert.deepEqual(jumps(), tapped);
+});
+
+test('SAUT lu tenu à un pas, puis levé : tenu 150 ms aussi, comme un appui plus bref', () => {
+  const jump = at('jump');
+  finger('pointerdown', 11, jump.x, jump.y);
+  const first = input.actions();
+  finger('pointerup', 11, jump.x, jump.y);
+  assert.deepEqual([[first.jump, first.jumpPressed], ...jumps(tapped.length - 1)], tapped);
+});
+
+test('SAUT tenu plus de 150 ms : le saut reste tenu tant que le doigt est posé, puis se relâche', () => {
+  const jump = at('jump');
+  finger('pointerdown', 12, jump.x, jump.y);
+  const held = jumps(15);
+  finger('pointerup', 12, jump.x, jump.y);
+  assert.ok(held.every(([on]) => on), '15 pas tenus');
+  assert.deepEqual(jumps(2), [[false, false], [false, false]], 'levé : relâché au pas suivant');
+});
+
+test('dans la partie : un tap bref sur SAUT, en courant au manche, passe un muret de deux tuiles', () => {
+  // Le héros d'essai saute 3,2 tuiles ; le muret, deux tuiles, est à la colonne 10.
+  const game = settle(play(flat({ draw: (put, ground) => { put(ground, 10, 'A'); put(ground - 1, 10, 'A'); } })));
+  const wall = 10 * TILE;
+  finger('pointerdown', 13, stick.x, stick.y);
+  finger('pointermove', 13, stick.x + 30, stick.y); // pouce gauche poussé à droite, tenu
+  const jump = at('jump');
+  let tapped = false;
+  for (let i = 0; i < 240; i++) {
+    if (!tapped && game.hero.onGround && game.hero.x + game.hero.w > wall - 14) {
+      finger('pointerdown', 14, jump.x, jump.y); // un tap : posé et levé entre deux pas
+      finger('pointerup', 14, jump.x, jump.y);
+      tapped = true;
+    }
+    game.step(input.actions(game));
+    game.events.splice(0);
+  }
+  finger('pointerup', 13, stick.x + 30, stick.y);
+  assert.ok(tapped);
+  assert.ok(game.hero.x > wall + TILE, `il est passé (x = ${game.hero.x.toFixed(0)}, muret de ${wall} à ${wall + TILE})`);
+});
+
+test('au clavier, rien ne change : Espace tapée entre deux lectures tient trois pas', () => {
+  key('keydown', 'Space');
+  key('keyup', 'Space');
+  assert.deepEqual(jumps(4), [[true, true], [true, false], [true, false], [false, false]]);
 });
 
 test('SPÉ touchée puis levée entre deux lectures : la spéciale part une fois', () => {
@@ -147,5 +195,5 @@ test('un appui sur SAUT fait sous un carton ne part pas en jeu', () => {
   key('keydown', 'Space');
   key('keyup', 'Space');
   screen('playing');
-  assert.deepEqual(jumps(), [[false, false], [false, false], [false, false], [false, false]]);
+  assert.deepEqual(jumps(), Array(tapped.length).fill([false, false]));
 });

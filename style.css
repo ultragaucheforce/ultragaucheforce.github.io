@@ -304,6 +304,14 @@ body.sobre #tactile .manche[data-demande]:not(.appuye) i { animation-duration: 0
 #hud-manif.grossit { animation: grossit .45s cubic-bezier(.2, 1.6, .4, 1); }
 @keyframes grossit { 0% { transform: scale(1.7); } 100% { transform: scale(1); } }
 body.sobre #hud-manif.grossit { animation: none; }
+/* Le palier de la manif, à côté du nombre : la force de ses tracts, un cran plus vif à 100, 300 et 1 000. */
+#hud-manif .palier { display: inline-block; font-size: max(11px, .75em); padding: .05em .3em; margin-left: .45em; vertical-align: .15em; color: var(--or); border: 2px solid currentColor; }
+#hud-manif .palier:not([data-palier="0"]) { background: var(--or); color: var(--nuit); text-shadow: none; }
+#hud-manif .palier[data-palier="2"] { box-shadow: 0 0 0 2px var(--rouge); }
+#hud-manif .palier[data-palier="3"] { box-shadow: 0 0 0 2px var(--rouge), 0 0 0 4px var(--blanc); }
+#hud-manif .palier.monte { transform-origin: left center; animation: palier-monte .6s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes palier-monte { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
+body.sobre #hud-manif .palier.monte { animation: none; }
 #pause { pointer-events: auto; font-size: 1em; padding: .35em .6em; box-shadow: 2px 2px 0 var(--rouge); text-shadow: none; }
 /* Au pouce, le dessin ne change pas, mais le doigt a une zone d'au moins 48 pixels autour de lui. */
 body.tactile #pause { position: relative; }

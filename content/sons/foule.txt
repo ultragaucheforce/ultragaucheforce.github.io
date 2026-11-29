@@ -1,0 +1,5 @@
+nom: La manif passe un palier : la foule acclame
+fichier: acclamation.mp3
+auteur: qubodup
+licence: CC0-1.0
+source: https://freesound.org/s/182571/

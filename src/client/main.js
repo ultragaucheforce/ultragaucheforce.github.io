@@ -367,6 +367,7 @@ function handle(events) {
       collect('manchettes', e.text);
       audio.play('papier', { volume: 0.6 });
     } else if (e.type === 'panic') audio.play(e.level >= 2 ? 'casseroles' : 'sifflet');
+    else if (e.type === 'tier' && e.first && !save.options.sobre) audio.play('foule'); // la manif passe un palier : la foule acclame
     else if (e.type === 'boss' && e.state === 'enter') {
       audio.speak(game.boss.def.id);
       radio.play('boss', current?.level?.['musique-boss'] || null); // la première piste du boss, si le niveau la nomme
@@ -419,6 +420,7 @@ function frame(now) {
     // Arrêt sur image : les pas sont sautés, pas rattrapés ; l'image reste, la secousse continue.
     hold = Math.max(0, hold - dt);
     acc = PHASE;
+    input.poll(); // la manette reste lue : Start met en pause, et un appui fait pendant l'arrêt part au pas suivant
   } else if (mode === 'playing' || demo) {
     acc += dt;
     let steps = 0;

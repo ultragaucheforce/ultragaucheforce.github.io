@@ -164,3 +164,106 @@ test('un sol détruit fait tomber le héros au pas suivant', () => {
   assert.ok(!game.world.solid(tx, ty), 'planche détruite');
   assert.ok(!game.hero.onGround && game.hero.vy > 0, 'le héros tombe');
 });
+
+/** Vrai si la boîte du héros recouvre une tuile pleine : la correction de coin ne doit jamais l'y mettre. */
+const inside = (game) => {
+  const { hero, world } = game;
+  for (let ty = Math.floor(hero.y / TILE); ty <= Math.floor((hero.y + hero.h - 0.001) / TILE); ty++) {
+    for (let tx = Math.floor(hero.x / TILE); tx <= Math.floor((hero.x + hero.w - 0.001) / TILE); tx++) {
+      if (world.solid(tx, ty)) return true;
+    }
+  }
+  return false;
+};
+
+/** Saut tenu sous un coin de plafond (tuile à 2 rangées au-dessus du sol, colonne 8) que la tête frôle de `graze` px. */
+function cornerJump(graze) {
+  const game = standing({ draw: (put, ground) => put(ground - 2, 8, 'AAAA') });
+  game.hero.x = 8 * TILE - game.hero.w + graze;
+  game.hero.vx = 0;
+  run(game, 2);
+  const y0 = game.hero.y;
+  let top = y0;
+  let crossed = false;
+  for (let i = 0; i < 60; i++) {
+    game.step({ jump: true });
+    top = Math.min(top, game.hero.y);
+    crossed ||= inside(game);
+    if (i > 2 && game.hero.onGround) break;
+  }
+  return { height: (y0 - top) / TILE, crossed, saut: game.hero.def.saut };
+}
+
+test('coin de plafond : une tête qui frôle un coin de 1 à 4 px monte quand même à sa hauteur ; à 5 px, elle cogne', () => {
+  for (const graze of [1, 2, 3, 4]) {
+    const { height, crossed, saut } = cornerJump(graze);
+    assert.ok(Math.abs(height - saut) <= 0.3, `${graze} px : hauteur ${height.toFixed(2)} tuiles pour ${saut}`);
+    assert.ok(!crossed, `${graze} px : jamais dans une tuile pleine`);
+  }
+  for (const graze of [5, 6, 8]) {
+    const { height, crossed } = cornerJump(graze);
+    assert.ok(height < 1.5, `${graze} px : le saut cogne (${height.toFixed(2)} tuiles)`);
+    assert.ok(!crossed, `${graze} px : jamais dans une tuile pleine`);
+  }
+});
+
+test('coin de plafond : dans un couloir d’une tuile de large, ni mur ni plafond traversé, aucune hauteur gagnée', () => {
+  // Puits d'une tuile (colonne 10), murs pleins de chaque côté, plafond d'une tuile 3 rangées au-dessus du sol.
+  const shaft = (open) => standing({
+    draw: (put, ground) => {
+      for (let row = ground - 8; row <= ground; row++) {
+        put(row, 9, 'A');
+        put(row, 11, 'A');
+      }
+      if (!open) put(ground - 3, 10, 'A');
+    },
+  });
+  for (const open of [false, true]) {
+    for (const offset of [0, 2, 6]) {
+      const game = shaft(open);
+      game.hero.x = 10 * TILE + offset;
+      game.hero.vx = 0;
+      run(game, 20);
+      assert.ok(game.hero.onGround, 'posé au fond du puits');
+      const y0 = game.hero.y;
+      let top = y0;
+      for (let i = 0; i < 60; i++) {
+        game.step({ jump: true, right: i % 2 === 0, left: i % 2 === 1 });
+        top = Math.min(top, game.hero.y);
+        assert.ok(!inside(game), `pas ${i} : jamais dans une tuile pleine`);
+        assert.ok(game.hero.x >= 10 * TILE && game.hero.x + game.hero.w <= 11 * TILE, `pas ${i} : reste dans le puits`);
+      }
+      const height = (y0 - top) / TILE;
+      const ceiling = (15 - 1 - 3 + 1) * TILE; // bas de la tuile du plafond
+      if (!open) assert.ok(top >= ceiling - 1e-6, `plafond fermé : la tête s'arrête dessous (y=${top.toFixed(1)})`);
+      assert.ok(height <= game.hero.def.saut + 0.3, `hauteur ${height.toFixed(2)} tuiles, pas plus que la fiche`);
+    }
+  }
+});
+
+test('rebond contre un mur : il part encore à 2 px du mur, pas à 3 ; la glissade demande d’y être collé', () => {
+  const wall = (put, ground) => {
+    for (let row = ground - 7; row <= ground; row++) put(row, 10, 'A');
+  };
+  const near = (gap) => {
+    const game = standing({ draw: wall });
+    run(game, 40, { right: true }); // jusqu'au mur
+    run(game, 10, (i) => ({ jump: i < 8 })); // en l'air, sans pousser
+    assert.ok(!game.hero.onGround, 'le héros est en l’air');
+    game.hero.x = 10 * TILE - game.hero.w - gap;
+    game.hero.vx = 0;
+    return game;
+  };
+  for (const gap of [0, 1, 2]) {
+    const game = near(gap);
+    game.step({ right: true, jump: true });
+    assert.ok(game.hero.climbed && game.hero.vy < 0, `à ${gap} px du mur : rebond`);
+  }
+  const far = near(3);
+  far.step({ right: true, jump: true });
+  assert.ok(!far.hero.climbed, 'à 3 px du mur : pas de rebond');
+
+  const slide = near(2);
+  slide.step({ right: true });
+  assert.equal(slide.hero.onWall, 0, 'à 2 px du mur : pas de glissade');
+});

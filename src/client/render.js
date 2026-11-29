@@ -226,12 +226,15 @@ export class Renderer {
         this.burst(e.x, e.y, '#566c86', 8, 30 + e.r);
         this.shake = Math.max(this.shake, Math.min(9, e.r / 5));
       } else if (e.type === 'shake') this.shake = Math.max(this.shake, e.force);
-      else if (e.type === 'tier' && e.first) {
+      else if (e.type === 'tier' && e.first && !this.demo) {
         // La manif passe un palier pour la première fois : elle scande un slogan, en grand, qui remplace le précédent.
+        // Rien dans la démo du menu ; en « Effets réduits », le texte seul.
         if (e.text) this.chant = { text: e.text, t: CHANT_TIME };
-        this.shake = Math.max(this.shake, TIER_SHAKE); // en « Effets réduits », aucune secousse (`jolt`)
-        this.rings.push({ x: e.x, y: e.y + 8, t: 0.3, color: '#f6c21c' });
-        this.burst(e.x, e.y, '#f6c21c', 16, 120);
+        if (!this.reduced) {
+          this.shake = Math.max(this.shake, TIER_SHAKE);
+          this.rings.push({ x: e.x, y: e.y + 8, t: 0.3, color: '#f6c21c' });
+          this.burst(e.x, e.y, '#f6c21c', 16, 120);
+        }
       }
       else if (e.type === 'fire') {
         this.burst(e.x, e.y - 14, '#ef7d57', 12, 70);
@@ -492,7 +495,7 @@ export class Renderer {
       } else this.board(board.text, board.x, board.y, { alpha });
     }
     if (countdown) this.label(countdown.text, countdown.x, countdown.y, { size: KETTLE_SIZE, color: countdown.last ? '#f6c21c' : '#f4f4f4' });
-    if (this.chant) this.chantText(this.chant);
+    if (this.chant && !this.demo) this.chantText(this.chant);
   }
 
   /**

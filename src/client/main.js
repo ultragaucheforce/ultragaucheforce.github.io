@@ -7,7 +7,7 @@ import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Radio } from './music.js';
-import { Screens, Hud } from './ui.js';
+import { Screens, Hud, fallView } from './ui.js';
 import { coach, guideView } from './consigne.js';
 import { showHeroCard } from './herocard.js';
 import { showTaxScene, draw } from './tax.js';
@@ -15,8 +15,9 @@ import { INJURY_FILE } from './blesses.js';
 import { shareImage, openShare } from './share.js';
 import { measure, runStarted, runEnded, heroRescued } from './mesure.js';
 import { loadSave, storeSave, discover, isFound, followSystemMotion, tutorialDone } from './save.js';
-import { TUTORIAL, nextStep, startingHero, cardName, citationOfWord, levelOrder, signNote, taxShocks, trait } from './collection.js';
+import { TUTORIAL, nextStep, startingHero, citationOfWord, levelOrder, signNote, taxShocks } from './collection.js';
 import { registerServiceWorker } from './sw-register.js';
+import { holdAfter, isTileBreak, stereo } from './poids.js';
 
 // Le contenu, parti dès index.html. S'il n'arrive pas, la mesure le compte (l'erreur, elle, suit son cours).
 const bundle = await (async () => (await (window.contentRequest ?? fetch('content.json'))).json())().catch((error) => {
@@ -52,6 +53,8 @@ let visited = null; // le niveau lancé, tant qu'il n'est ni gagné ni quitté :
 let run = null; // la partie en cours, pour la mesure : { level, mode, hero, playing } (`mesure.js`)
 let guiding = false; // dans le tuto, les panneaux attendent le geste (`consigne.js`)
 let guide = null; // la consigne en cours
+let opening = null; // le héros de départ de la tentative en cours : « Recommencer » repart avec lui
+let hold = 0; // l'arrêt sur image en cours, en secondes : la simulation attend, l'image reste (`poids.js`)
 // Le temps d'écran pas encore joué. Il repart d'un quart de pas, jamais de zéro : à 60 Hz, une image dure un pas,
 // et un reste nul laisserait le moindre écart d'horloge jouer tantôt zéro pas, tantôt deux (le décor saute).
 const PHASE = DT / 4;
@@ -103,7 +106,12 @@ const screens = new Screens(screenRoot, {
   go: {
     play: (id) => start(id),
     resume: () => setMode('playing'),
-    restart: () => (custom ? start(null, custom) : start(current.id)),
+    // Depuis la pause ou le « Game over », la partie repart tout de suite ; le carton d'ouverture
+    // (changement de héros) et « Rejouer » après une victoire repassent par le carton.
+    restart: () => {
+      const quick = (mode === 'paused' && !begin) || (mode === 'over' && visited === current?.id);
+      return custom ? start(null, custom, quick) : start(current.id, null, quick);
+    },
     checkpoint: () => {
       game.respawn();
       renderer.snap(game);
@@ -122,7 +130,7 @@ const screens = new Screens(screenRoot, {
     testing: () => Boolean(custom),
     options: () => applyOptions(),
     radio: () => radio.controls(),
-    learn: (ids) => ids.forEach((id) => collect('fiches', id, true)),
+    learn: (ids) => ids.forEach((id) => collect('fiches', id)),
     back: () => (mode === 'paused' ? screens.pause() : screens.menu()),
     playing: () => mode === 'paused',
     device: () => input.device,
@@ -141,6 +149,7 @@ function setMode(next) {
   input.active = next === 'playing';
   input.card = next === 'card';
   acc = PHASE;
+  hold = 0;
 }
 
 /** Fond du menu : une vraie partie, jouée par le robot de test. */
@@ -174,28 +183,26 @@ function toMenu() {
 
 /**
  * Une rencontre : la carte entre dans la Collection, avec la citation et le fait qui l'expliquent.
- * La première fois, on l'annonce (sauf `quiet`).
+ * Pendant la partie, seule une pancarte a sa note ; un héros a son carton. Le reste (automates, recrues, fiches…) se
+ * débloque sans note : l'écran de fin le compte, la Collection le marque comme nouveau.
  */
-function collect(kind, id, quiet = false) {
+function collect(kind, id) {
   const lines = kind === 'pancartes' || kind === 'manchettes'; // sans fiche : identifiées par leur texte
   const item = lines ? bundle[kind].find((p) => p.texte === id) : bundle[kind]?.[id];
   if (!item || !discover(save, kind, item.id)) return;
   won.push(`${kind}:${item.id}`);
   if (kind === 'pancartes') hud.toast(signNote(item), `rarete-${item.rarete} pancarte`, 'pancartes');
-  else if (!quiet) {
-    const what = trait(kind, item); // ce que fait un ennemi ou une recrue, dit dès la rencontre
-    hud.toast(`Débloqué : ${cardName(item)}${what ? ` · ${what}` : ''}`, '', 'cartes');
-  }
-  collect('citations', item.citation, true);
-  for (const fiche of [item.fiche].flat()) collect('fiches', fiche, true);
+  collect('citations', item.citation);
+  for (const fiche of [item.fiche].flat()) collect('fiches', fiche);
 }
 
 /** Les drapeaux des luttes que porte le cortège se débloquent en les voyant. (Les pancartes, elles, se tirent au hasard.) */
 function collectCortege() {
-  for (const m of game.cortege) if (m.kind === 'drapeau') collect('drapeaux', m.label, true);
+  for (const m of game.cortege) if (m.kind === 'drapeau') collect('drapeaux', m.label);
 }
 
-function start(id, level = null) {
+/** @param {boolean} quick  « Recommencer » depuis la pause ou le « Game over » : même héros de départ, sans carton */
+function start(id, level = null, quick = false) {
   const again = current?.id === (id ?? 'atelier'); // « Recommencer » : ce qui a déjà été débloqué dans ce niveau reste
   endRun('abandoned', again ? 'recommencer' : 'autre_niveau');
   custom = level;
@@ -203,16 +210,18 @@ function start(id, level = null) {
   // Dans l'Atelier, on essaie le niveau avec le héros que dit sa fiche, pas celui de la sauvegarde ; le tuto part
   // toujours avec le sien, pour que le camarade libéré lance autre chose.
   const tutorial = !level && id === TUTORIAL;
-  const hero = level ? { id: '', source: 'atelier' } : tutorial ? { id: current.level.heros, source: 'tuto' } : startingHero(bundle, save);
-  game = new Game(bundle, id, { seed: Math.floor(Math.random() * 1e9), level, hero: hero.id });
+  const hero = quick && opening ? opening
+    : level ? { id: '', source: 'atelier' } : tutorial ? { id: current.level.heros, source: 'tuto' } : startingHero(bundle, save);
+  opening = hero;
+  game = new Game(bundle, id, { seed: Math.floor(Math.random() * 1e9), level, hero: hero.id, tutorial });
   guiding = tutorial;
   guide = null;
   renderer.snap(game);
   hud.reset();
   if (!begin && !again) won = []; // un changement de héros sur le carton d'ouverture garde ce qui a déjà été débloqué
-  if (id && !tutorial) collect('niveaux', id, true); // le tuto est noté vu à « C'est parti » : un « ← Retour » le garde
-  collect('citations', current.level.citation, true);
-  collect('heros', game.hero.def.id, true);
+  if (id && !tutorial) collect('niveaux', id); // le tuto est noté vu à « C'est parti » : un « ← Retour » le garde
+  collect('citations', current.level.citation);
+  collect('heros', game.hero.def.id);
   collectCortege();
   showEditButton(Boolean(level));
   setMode('paused');
@@ -220,7 +229,7 @@ function start(id, level = null) {
   begin = () => {
     begin = null;
     if (tutorial) {
-      collect('niveaux', id, true);
+      collect('niveaux', id);
       tutorialDone(save); // le tuto joué : le prochain « Jouer » mène à la campagne
     }
     // Chaque vraie partie, rejouée ou non ; pas un changement de héros sur le carton. Un niveau de l'Atelier
@@ -234,7 +243,8 @@ function start(id, level = null) {
     radio.play(current.id, current.level.musique, { restart: visited === current.id });
     visited = current.id;
   };
-  screens.intro(current.level, () => begin?.(), game.hero.def.id, !level && !tutorial);
+  if (quick) begin();
+  else screens.intro(current.level, () => begin?.(), game.hero.def.id, !level && !tutorial);
 }
 
 let atelier = null; // le module de l'Atelier, chargé à sa première ouverture : le menu n'en a pas besoin
@@ -303,15 +313,15 @@ async function win() {
   let shock = null; // après la taxe, un fait sur les inégalités : l'écran de fin le donne dans « Et en vrai ? »
   if (boss?.fortune.montant) {
     const tax = await showTaxScene(screenRoot, bundle, boss, { audio, hero: game.hero.def });
-    tax.learned.forEach((f) => collect('fiches', f, true));
-    collect('boss', boss.id, true);
+    tax.learned.forEach((f) => collect('fiches', f));
+    collect('boss', boss.id);
     said = tax.said;
     shock = draw('choc', taxShocks(bundle)) ?? null;
   }
   // « Et en vrai ? » : le fait du niveau, d'où vient le décompte des automates désactivés, le fait tiré après la taxe.
   const hurt = game.stats.breakdownsBySelf + game.stats.breakdownsByPlayer + game.stats.overrunOrder;
   const facts = [[level.fiche].flat()[0], hurt > 0 && INJURY_FILE.fiche, shock?.id].filter((id) => id && bundle.fiches[id]);
-  for (const fiche of [...[level.fiche].flat(), ...facts]) collect('fiches', fiche, true);
+  for (const fiche of [...[level.fiche].flat(), ...facts]) collect('fiches', fiche);
   const order = levelOrder(bundle);
   const index = order.indexOf(id);
   // Le score d'un niveau, c'est la taille de la manif à l'arrivée ; on garde le record.
@@ -340,14 +350,21 @@ async function win() {
   won = []; // rejouer ce niveau repart d'une rangée vide
 }
 
+/** Un son placé là où il arrive : à gauche ou à droite de la caméra, moins fort hors de l'écran. */
+function placed(x, volume = 1) {
+  const where = stereo(x, renderer.cam.x, renderer.viewW);
+  return { pan: where.pan, volume: volume * where.volume };
+}
+
 /** Réagit aux événements émis par la simulation pendant un pas. */
 function handle(events) {
   renderer.absorb(events);
   for (const e of events) {
-    if (e.type === 'sfx') audio.play(e.id);
+    if (e.type === 'sfx') audio.play(e.id, placed(e.x));
+    else if (isTileBreak(e)) audio.play('tuile', placed(e.x));
     else if (e.type === 'headline') {
       hud.banner(e.text, e.credit);
-      collect('manchettes', e.text, true);
+      collect('manchettes', e.text);
       audio.play('papier', { volume: 0.6 });
     } else if (e.type === 'panic') audio.play(e.level >= 2 ? 'casseroles' : 'sifflet');
     else if (e.type === 'boss' && e.state === 'enter') {
@@ -357,7 +374,7 @@ function handle(events) {
     else if (e.type === 'card') collect('fiches', e.id);
     else if (e.type === 'discover') {
       // Un mot crié, par eux ou par nous : la vraie citation dont il vient entre dans la Collection.
-      if (e.kind === 'mot') collect('citations', citationOfWord(bundle, e.id)?.id, true);
+      if (e.kind === 'mot') collect('citations', citationOfWord(bundle, e.id)?.id);
       else collect({ ennemi: 'ennemis', recrue: 'recrues' }[e.kind] || e.kind, e.id);
     } else if (e.type === 'recruit') collectCortege();
     else if (e.type === 'sign') collect('pancartes', e.text);
@@ -366,7 +383,7 @@ function handle(events) {
       heroRescued(run, e.hero);
       const hero = bundle.heros[e.hero];
       const first = !isFound(save, 'heros', hero.id); // débloqué pour la première fois : le carton dure deux fois plus
-      collect('heros', hero.id, true);
+      collect('heros', hero.id);
       collectCortege(); // les soutiens venus avec le camarade libéré
       // Le grand carton joue à chaque libération. Il est opaque : le monde n'est pas redessiné dessous,
       // sauf une fois quand il s'efface, tel que le joueur va le retrouver (caméra arrivée, panneau passé).
@@ -386,7 +403,7 @@ function handle(events) {
       endRun('lost');
       begin = null;
       setMode('over');
-      screens.lost();
+      screens.lost(fallView(game, custom ? 0 : save.records[current.id] || 0));
     }
   }
 }
@@ -398,7 +415,11 @@ function frame(now) {
   if (mode !== 'playing') input.pollMenu();
   if (!game) return;
   const demo = mode === 'menu';
-  if (mode === 'playing' || demo) {
+  if (hold > 0 && mode === 'playing') {
+    // Arrêt sur image : les pas sont sautés, pas rattrapés ; l'image reste, la secousse continue.
+    hold = Math.max(0, hold - dt);
+    acc = PHASE;
+  } else if (mode === 'playing' || demo) {
     acc += dt;
     let steps = 0;
     while (acc >= DT && steps < 6 && (mode === 'playing' || mode === 'menu')) {
@@ -410,9 +431,14 @@ function frame(now) {
       renderer.follow(game); // la caméra avance avec le monde, pas à pas
       const events = game.events.splice(0);
       if (demo) renderer.absorb(events);
-      else handle(events);
+      else {
+        handle(events);
+        hold = holdAfter(events, hold, save.options.sobre);
+        if (hold > 0) break; // le coup qui vient de porter fige l'image tout de suite
+      }
     }
     if (steps === 6) acc = PHASE; // onglet ralenti : on ne rattrape pas le retard
+    if (hold > 0) acc = PHASE;
     renderer.tick(dt);
     if (demo && game.status !== 'playing') attract();
   }
@@ -480,7 +506,7 @@ function placeOverHud(demo) {
 
 // ---------------------------------------------------------------- branchements
 
-hud.onQuote = (id) => mode === 'playing' && collect('citations', id, true);
+hud.onQuote = (id) => mode === 'playing' && collect('citations', id);
 input.onPause = togglePause;
 input.onBack = back;
 input.onAny = () => audio.unlock();

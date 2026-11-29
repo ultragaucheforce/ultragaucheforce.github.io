@@ -1,5 +1,5 @@
 # 8 mars et manifestations féministes : pancartes vues et slogans scandés, relevés dans la presse.
-# Une ligne = une pancarte : TEXTE | où et quand — source
+# Une ligne = une pancarte : TEXTE | où et quand — lien (vue de ses yeux : le lieu et le jour suffisent)
 PAS DE MANIF POUR LES FACHOS, PAS DE FACHOS DANS NOS MANIFS | vue à Paris, mars 2025 — https://www.politis.fr/articles/2025/03/8-mars-2025-le-jour-ou-le-mouvement-feministe-a-repousse-lextreme-droite/
 ANTIFASCISTES TANT QU'IL LE FAUDRA | vue à Paris, mars 2025 — https://www.politis.fr/articles/2025/03/8-mars-2025-le-jour-ou-le-mouvement-feministe-a-repousse-lextreme-droite/ | était: ANTIFASCISTES TANT QU’IL LE FAUDRA
 DÉTRUISONS LE PATRIARCAT PAS LE CLIMAT. | vue à Paris, mars 2023 — https://reporterre.net/Ecologie-et-feminisme-meme-combat

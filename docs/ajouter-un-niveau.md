@@ -5,7 +5,7 @@ On le dessine dans le jeu, on l'essaie, on le propose. Le niveau lui-même est u
 ## Le plus simple : l'Atelier (bêta)
 
 1. Dans le jeu, ouvrez **Atelier**.
-2. Choisissez dans la palette (Terrain, Repères, En face, La manif, Décors), puis peignez : un toucher pose, un glissé trace. Il y a une gomme, un rectangle, et une case « Mur du fond ».
+2. Choisissez dans la palette (Terrain, Repères, Manif, Automates, Décors), puis peignez : un toucher pose, un glissé trace. Il y a une gomme, un rectangle, et une case « Mur du fond ».
 3. La carte s'agrandit par ses quatre côtés, jusqu'à 400 × 60. L'en-tête s'écrit tout seul.
 4. **Tester** lance votre niveau tout de suite. S'il manque quelque chose, l'Atelier le dit en une phrase et montre la case. **← Retour à l'édition**, à côté de la pause, dans la pause et à la fin de l'essai, ramène à la carte, là où vous en étiez.
 5. **Proposer** ouvre la page GitHub de création du fichier, déjà remplie. Niveau trop long pour un lien ? Il est copié : collez-le dans la page qui s'ouvre.

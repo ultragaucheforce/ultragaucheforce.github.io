@@ -19,7 +19,7 @@ Le code : `src/client/mesure.js` (parties, héros), `src/client/music.js` (Radio
 
 | Événement | Quand | Propriétés |
 |---|---|---|
-| `game_started` | « C'est parti » | `level`, `mode`, `hero`, `hero_source`, `input`, `again` |
+| `game_started` | « C'est parti », ou « Recommencer » depuis la pause ou le « Game over » (sans carton) | `level`, `mode`, `hero`, `hero_source`, `input`, `again` |
 | `game_ended` | victoire, défaite, abandon | `level`, `mode`, `hero`, `outcome`, `seconds`, `crowd`, `lives`, `progress`, `via` (abandon) |
 | `hero_rescued` | un camarade libéré prend la main | `level`, `mode`, `hero_from`, `hero_to` |
 
@@ -27,7 +27,7 @@ Le code : `src/client/mesure.js` (parties, héros), `src/client/music.js` (Radio
 - `mode` : `campagne` (dans `content/campagne.txt`), `hors_campagne` (les autres niveaux de `content/`), `atelier`.
 - `hero` : le héros de départ. `hero_source` : `choisi` (sur le carton d'ouverture ou dans la Collection), `aleatoire` (tiré parmi ceux déjà débloqués), `premier` (la toute première partie, tiré parmi tous), `atelier`, `tuto` (le tuto part toujours avec le même héros).
 - Le tuto (`get-ready-with-me`) compte comme les autres niveaux, sous son identifiant, en `mode: hors_campagne`.
-- `input` : `clavier`, `manette` ou `pouce`. `again` : vrai pour « Recommencer » dans la même visite du niveau.
+- `input` : `clavier`, `manette` ou `pouce`. `again` : vrai pour « Recommencer » dans la même visite du niveau ; la partie repart alors avec le même héros de départ, et le même `hero_source`.
 - `outcome` : `won`, `lost`, `abandoned`. `seconds` : la durée de jeu. `crowd` : la taille de la manif. `lives` : les personnages restants dans la pile. `progress` : jusqu'où le héros est allé, en pour cent de la largeur du niveau.
 - `via`, pour un abandon : `menu` (« Quitter »), `recommencer`, `autre_niveau`, `fermeture` (la page fermée en pleine partie), `passer` (« Passer le tuto », depuis la pause).
 

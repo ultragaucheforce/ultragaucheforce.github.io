@@ -31,3 +31,12 @@ test('le carton d’ouverture tient dans l’écran : la rangée des héros déf
   assert.match(rule('html.bas .intro .choix-heros'), /flex-wrap: nowrap/); // écran bas : une ligne…
   assert.match(rule('html.bas .intro .choix-heros'), /overflow: auto hidden/); // … qui défile en largeur
 });
+
+test('au pouce : l’étiquette de la jauge PANIQUE fait 11 pixels au moins, le bouton pause se touche sur 44 pixels au moins', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
+  const rule = (selector) => css.match(new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] ?? '';
+  assert.match(rule('body.tactile #hud-panique i'), /font-size: max\(\.68em, 11px\)/);
+  const zone = rule('body.tactile #pause::after');
+  for (const side of ['width', 'height']) assert.ok(Number(zone.match(new RegExp(`${side}: max\\(100%, (\\d+)px\\)`))?.[1]) >= 44, side);
+});

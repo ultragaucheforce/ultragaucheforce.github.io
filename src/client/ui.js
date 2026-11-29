@@ -4,6 +4,7 @@
 import { h, link, quoted, signature } from './dom.js';
 import { spriteElement } from './sprites.js';
 import { REPO, REFERENCES } from './config.js';
+import { pancarteProposal } from './proposer.js';
 import { measuring } from './mesure.js';
 import { storeSave, eraseProgress, isFound, isReadOnly } from './save.js';
 import { SHELVES, TUTORIAL, VOTE_FICHES, nextLevel, nextStep, allCards, collectionCount, isFresh, levelOrder, markSeen, openCard, progress, rarityCounts, shelfGrid, wonCards } from './collection.js';
@@ -12,9 +13,11 @@ import { KEY_NAMES, CONTROLS, brief, mentions } from './input.js';
 import { injuryReport } from './blesses.js';
 import { PANIC_STEPS } from '../sim/game.js';
 import { makeRng } from '../sim/rng.js';
+import { TILE } from '../sim/world.js';
 import { SIGN_LINGER } from './render.js';
 
 const MENTION = 'Satire citoyenne, libre et collaborative.';
+const TURN_HINT = 2.2; // secondes du téléphone qui tourne sur le premier menu tenu debout (style.css : `tourne`)
 
 /**
  * Les mentions légales (LCEN) : un éditeur particulier, identifié auprès de l'hébergeur, sans nom ici.
@@ -230,7 +233,7 @@ export class Screens {
   /** Le joueur a changé d'appareil : les lignes de commandes à l'écran suivent. */
   refreshKeys() {
     for (const line of this.root.querySelectorAll('.touches')) line.replaceWith(this.keys());
-    if (this.root.querySelector('.commandes')) this.controls();
+    if (this.root.querySelector('.commandes')) this.controls(this.root.querySelectorAll('th').length > 2);
   }
 
   // ------------------------------------------------------------------ menu
@@ -239,6 +242,10 @@ export class Screens {
     // Cinq héros tirés au hasard à chaque affichage de l'accueil (tous s'il y en a moins de cinq).
     const heroes = Object.values(this.bundle.heros).filter((x) => x.statut === 'jouable')
       .map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, x]) => x);
+    // Avant tout déblocage, « Collection » sans compteur ; tant que « Jouer » mène au tuto, pas de second bouton « Tuto ».
+    const { found } = collectionCount(this.bundle, this.save);
+    const { total } = collectionCount(this.bundle);
+    const tutorialFirst = this.nextLevel() === TUTORIAL;
     this.show('menu',
       h('div', { className: 'logo' }, h('span', {}, 'UltraGauche'), h('span', {}, 'Force')),
       h('p', { className: 'devise' }, 'Taxez les riches. Abattez la Citadelle.'),
@@ -246,15 +253,29 @@ export class Screens {
       h('nav', {},
         this.button('Jouer', () => this.go.play(this.nextLevel()), 'gros'),
         this.button('Campagne', () => this.levels()),
-        this.button(`Collection ${collectionCount(this.bundle, this.save).found}/${collectionCount(this.bundle).total}`, () => this.collection()),
+        this.button(found ? `Collection ${found}/${total}` : 'Collection', () => this.collection()),
         this.atelierButton('Atelier'),
         this.button('Commandes', () => this.controls()),
-        this.bundle.niveaux[TUTORIAL] && this.button('Tuto', () => this.go.play(TUTORIAL)),
+        this.bundle.niveaux[TUTORIAL] && !tutorialFirst && this.button('Tuto', () => this.go.play(TUTORIAL)),
         this.button('Options', () => this.options()),
         this.button('À propos', () => this.about()),
         this.update && this.button('Mettre à jour', this.update)),
       isReadOnly(this.save) && h('p', { className: 'mention' }, 'Cette sauvegarde vient d’une version plus récente du jeu. Mets le jeu à jour. En attendant, rien n’est enregistré.'),
       h('p', { className: 'mention' }, MENTION, ' ', link(REPO, 'Open source.')));
+    this.turnPhone();
+  }
+
+  /**
+   * Tenu debout, le jeu pivote d'un quart de tour. À la première ouverture ainsi tenue, un téléphone qui tourne passe
+   * deux secondes sur le menu, sans un mot ; il ne revient pas ensuite (`save.tourne`).
+   */
+  turnPhone() {
+    if (this.save.tourne || !document.documentElement?.classList.contains('pivote')) return;
+    this.save.tourne = true;
+    storeSave(this.save);
+    const hint = h('div', { className: 'tourne-telephone', role: 'img', ariaLabel: 'Tourne ton téléphone' }, h('i'));
+    this.root.append(hint);
+    setTimeout(() => hint.remove(), TURN_HINT * 1000);
   }
 
   /** La prochaine étape ; tant que le tuto n'a été ni joué ni passé, le tuto, même avec une progression. */
@@ -329,7 +350,7 @@ export class Screens {
           [`${r.name}s `, h('small', {}, `${r.found}/${r.total}`)],
           () => this.collection(tab, { rarity: rarity === r.rarity ? null : r.rarity, keep: r.rarity, back }), `rarete-${r.rarity}${rarity === r.rarity ? '' : ' discret'}`),
         { ariaPressed: String(rarity === r.rarity) })))),
-      h('div', { className: 'contenu album' }, shelfGrid(bundle, tab, save, actionsFor, rarity)));
+      h('div', { className: 'contenu album' }, this.proposeAtEnd(tab, shelfGrid(bundle, tab, save, actionsFor, rarity))));
     this.escape = leave;
     this.fitShelf();
     // Le clavier reste où il était : sur le filtre qu'on vient de toucher, sinon sur le rayon ouvert.
@@ -337,6 +358,14 @@ export class Screens {
     keyboard?.focus({ preventScroll: true });
     markSeen(save, tab); // affichées avec leur badge « Nouveau » cette fois-ci, plus la prochaine
     storeSave(save);
+  }
+
+  /** Au bout du rayon Pancartes, la case qui en propose une : GitHub, sur un fichier prérempli (`proposer.js`). */
+  proposeAtEnd(tab, grid) {
+    if (tab === 'pancartes') {
+      grid.append(this.button('Proposer une pancarte ↗', () => window.open(pancarteProposal(REPO), '_blank', 'noopener'), 'discret proposer'));
+    }
+    return grid;
   }
 
   /**
@@ -377,16 +406,23 @@ export class Screens {
 
   // ------------------------------------------------------------------ commandes, options, à propos
 
-  /** Toutes les commandes, depuis le menu ou la pause. La colonne de l'appareil en cours ressort. */
-  controls() {
+  /**
+   * Les commandes, depuis le menu ou la pause : la colonne de l'appareil en cours, puis « Autres appareils » pour
+   * les trois, où la sienne ressort.
+   */
+  controls(all = false) {
     const here = ['clavier', 'manette', 'pouce'].indexOf(this.device) + 1;
-    const cell = (tag, text, i) => h(tag, { className: i === here ? 'ici' : '' }, text);
+    const shown = (i) => all || i === 0 || i === here;
+    const cell = (tag, text, i) => shown(i) && h(tag, { className: all && i === here ? 'ici' : '' }, text);
+    const more = !all && this.button('Autres appareils', () => this.controls(true), 'discret');
     this.show('liste commandes',
       h('h2', {}, 'Commandes'),
       h('table', {},
         h('tr', {}, ['', 'Clavier', 'Manette', 'Tactile'].map((c, i) => cell('th', c, i))),
         CONTROLS.map((row) => h('tr', {}, row.map((c, i) => cell('td', c, i))))),
+      more && h('p', { className: 'autres' }, more),
       h('div', { className: 'pied' }, this.back(() => this.go.back())));
+    this.root.querySelector('.pied button')?.focus({ preventScroll: true }); // Entrée revient, comme avant
     this.escape = () => this.go.back();
   }
 
@@ -580,14 +616,29 @@ export class Screens {
     }
   }
 
-  lost() {
-    this.show('liste etroit',
+  /**
+   * « Game over » : on repart du début du niveau. La barre du niveau montre jusqu'où on est allé, ses piquets de grève
+   * (pleins : atteints) et le boss au bout ; dessous, la manif atteinte et le record du niveau. « Recommencer » a la main.
+   * @param {ReturnType<typeof fallView> | null} fall  ce que `fallView` a lu de la partie perdue
+   */
+  lost(fall = null) {
+    const n = (x) => x.toLocaleString('fr-FR');
+    const pct = (x) => `${Math.round(x * 1000) / 10}%`;
+    const boss = fall?.boss?.def?.sprites;
+    this.show('liste etroit perdu',
       h('h2', {}, 'Game over'),
-      h('p', {}, 'La lutte continue : on recommence.'),
+      fall && h('div', { className: 'parcours', role: 'img', ariaLabel: `Tombé à ${Math.round(fall.at * 100)} % du niveau` },
+        h('span', { className: 'fait', style: `width: ${pct(fall.at)}` }),
+        fall.piquets.map((p) => h('span', { className: `piquet${p.on ? ' atteint' : ''}`, style: `left: ${pct(p.x)}` })),
+        fall.boss && h('span', { className: 'boss', style: `left: ${pct(fall.boss.x)}` },
+          boss ? spriteElement(boss.portrait || boss.repos, this.bundle.palette, 2) : '€'),
+        h('span', { className: 'chute', style: `left: ${pct(fall.at)}` })),
+      fall && h('p', { className: 'manif-atteinte' }, `✊ ${n(fall.crowd)} dans la manif`,
+        fall.best ? h('span', {}, ` · Record\u00a0: ${n(fall.best)}`) : null),
       h('p', { className: 'convaincre' }, 'Qui sont les 3 personnes que tu vas convaincre d’ici avril 2027\u00a0?'),
       this.button('Recommencer', () => this.go.restart(), 'gros'),
-      this.editButton(),
-      this.button('Menu', () => this.go.quit(), 'discret'));
+      // Les boutons d'à côté sur une ligne : au téléphone, tout tient dans le panneau, Atelier compris.
+      h('div', { className: 'secondaires' }, this.editButton('discret'), this.button('Menu', () => this.go.quit(), 'discret')));
   }
 
   /**
@@ -598,12 +649,22 @@ export class Screens {
    * @param {number} seed      la graine de la partie : ce que l'écran dit du décompte s'en tire
    * @param {string[]} facts   les fiches de « Et en vrai ? »
    */
-  end({ level, hurt = 0, seed = 1, facts = [], time, crowd, next, last, won = [], best = 0, share = null }) {
+  end(args) {
+    const { level, hurt = 0, seed = 1, facts = [], time, crowd, next, last, won = [], best = 0, share = null } = args;
     const cards = allCards(this.bundle).filter((c) => c.kind === 'fiches');
     const truths = facts.map((id) => cards.find((c) => c.item.id === id)).filter(Boolean);
     const minutes = `${Math.floor(time / 60)} min ${String(Math.floor(time % 60)).padStart(2, '0')} s`;
     const n = (x) => x.toLocaleString('fr-FR');
     const { parts, file } = injuryReport(hurt, makeRng(seed));
+    // Espaces insécables : « ne reste pas seul en fin de ligne, » et ; ne commencent pas la suivante.
+    const tight = (text) => text.replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»');
+    // La Collection ouverte d'ici y revient : « ← Retour » rend cet écran tel quel, le clavier sur le bouton qui l'a ouverte.
+    const openShelf = (shelf) => this.collection(shelf || undefined, {
+      back: () => {
+        this.end(args);
+        this.root.querySelector('.plus-collection')?.focus({ preventScroll: true });
+      },
+    });
     this.show('fin',
       h('h2', {}, 'Niveau terminé ', h('small', {}, `${level.titre} · ${minutes}`)),
       h('div', { className: 'bilans' },
@@ -615,13 +676,14 @@ export class Screens {
           h('p', { className: 'chiffre' }, n(hurt)),
           h('p', {}, hurt > 1 ? 'automates désactivés' : 'automate désactivé'),
           parts.length ? h('p', { className: 'dont' }, `${parts.join(', ')}.`) : null,
-          // Espaces insécables : « ne reste pas seul en fin de ligne, » et ; ne commencent pas la suivante.
-          file.length ? h('p', { className: 'fichier' },
-            `${file.join('\u00a0; ').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»')}.`) : null)),
+          file.length ? h('p', { className: 'fichier' }, `${tight(file.join('\u00a0; '))}.`) : null,
+          // Au téléphone, une seule ligne : la première part et la plus courte des blessures citées ; le détail reste
+          // dans « Et en vrai ? ».
+          parts.length ? h('p', { className: 'en-bref' }, injuryLine(parts, file, tight)) : null)),
       // « Et en vrai ? » sur toute la largeur : les titres entiers, chacun ouvre sa carte.
       truths.length ? h('div', { className: 'vrai' }, h('span', {}, 'Et en vrai ?'),
         truths.map((card) => h('button', { type: 'button', onclick: () => openCard(this.bundle, card) }, card.item.titre))) : null,
-      won.length ? wonCards(this.bundle, won) : null,
+      won.length ? wonCards(this.bundle, won, openShelf) : null,
       h('div', { className: 'pied' },
         this.editButton('gros'), // en essai, la suite, c'est l'édition
         next && this.button('Niveau suivant', () => this.go.play(next), 'gros'),
@@ -648,6 +710,33 @@ export class Screens {
         this.button('Menu', () => this.go.quit(), 'gros'),
         h('a', { className: 'bouton discret', href: REPO, target: '_blank', rel: 'noopener' }, 'Contribuer au jeu')));
   }
+}
+
+/**
+ * Ce que l'écran « Game over » montre d'une partie perdue, lu dans son état sans le changer : où l'on est tombé, les
+ * piquets de grève du niveau (atteints ou non) et le boss, en fractions de la longueur du niveau ; la manif atteinte ;
+ * le record du niveau (`best`, 0 : aucun).
+ */
+export function fallView(game, best = 0) {
+  const length = Math.max(1, game.world.w * TILE);
+  const at = (x) => Math.min(1, Math.max(0, x / length));
+  const { hero, boss } = game;
+  return {
+    at: at(hero.x + hero.w / 2),
+    piquets: game.props.filter((p) => p.kind === 'piquet').map((p) => ({ x: at(p.x + p.w / 2), on: Boolean(p.on) })),
+    boss: boss ? { x: at(boss.x + boss.w / 2), def: boss.def } : null,
+    crowd: game.crowd,
+    best,
+  };
+}
+
+/**
+ * Le décompte des automates en une ligne, au téléphone : la première part et la plus courte des blessures citées.
+ * « dont 9 blessés légers. « fesse gauche ». »
+ */
+export function injuryLine(parts, file, tight = (text) => text) {
+  const quote = [...file].sort((a, b) => a.length - b.length)[0];
+  return `dont ${parts[0]}.${quote ? ` ${tight(quote)}.` : ''}`;
 }
 
 // ---------------------------------------------------------------------- HUD et bandeau
@@ -678,6 +767,18 @@ export function askedFor(asking, guide) {
   const pulse = new Set(guide?.hints || []);
   if (asking) pulse.add('special');
   return pulse;
+}
+
+/**
+ * La puce de l'attaque spéciale : sa touche sur cet appareil, son nom, et combien il en reste. Au pouce, le nom seul :
+ * la touche et le nombre sont déjà sur le bouton SPÉ. Null sans spéciale.
+ * @returns {{key: string|null, text: string}|null}
+ */
+export function specialChip(special, charges, device) {
+  if (!special) return null;
+  const name = (special.nom || 'Spéciale').replace(/\s*!$/, '');
+  if (device === 'pouce') return { key: null, text: name };
+  return { key: (KEY_NAMES[device] || KEY_NAMES.clavier).speciale, text: ` ${name} × ${charges}` };
 }
 
 export class Hud {
@@ -872,9 +973,9 @@ export class Hud {
       this.q('hud-vies').replaceChildren(stack);
       Object.assign(this, { pile, hero: hero.def.id, hp: hero.hp, height: game.stack.length });
     }
-    // L'attaque spéciale : sa touche sur cet appareil, son nom, et combien il en reste.
     const charges = this.q('hud-charges');
-    if (special) charges.replaceChildren(h('kbd', {}, KEY_NAMES[this.device].speciale), ` ${(special.nom || 'Spéciale').replace(/\s*!$/, '')} × ${hero.charges}`);
+    const chip = specialChip(special, hero.charges, this.device);
+    if (chip) charges.replaceChildren(...(chip.key ? [h('kbd', {}, chip.key)] : []), chip.text);
     else charges.replaceChildren();
     charges.classList.toggle('vide', Boolean(special) && hero.charges === 0);
     charges.classList.toggle('demande', pulse.has('special'));

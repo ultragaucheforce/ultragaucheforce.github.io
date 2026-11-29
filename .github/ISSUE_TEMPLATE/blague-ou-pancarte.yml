@@ -22,10 +22,18 @@ body:
     validations:
       required: true
   - type: input
-    id: source
+    id: ou-quand
     attributes:
-      label: Où, quand, et le lien
-      description: La ville et la date pour une pancarte ou un slogan ; la chaîne et le jour pour un bandeau.
-      placeholder: "vue à Paris, mars 2023 — https://…"
+      label: Où et quand
+      description: La ville et le jour pour une pancarte ou un slogan ; la chaîne et le jour pour un bandeau.
+      placeholder: "vue à Paris, 22 nov. 2026"
     validations:
       required: true
+  - type: input
+    id: lien
+    attributes:
+      label: Le lien
+      description: Facultatif pour une pancarte ou un slogan vu de vos yeux. Obligatoire pour un bandeau.
+      placeholder: "https://…"
+    validations:
+      required: false

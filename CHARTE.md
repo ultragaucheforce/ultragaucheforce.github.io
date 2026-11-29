@@ -18,7 +18,7 @@ Leurs discours, la panique morale, les éléments de langage. Les fortunes, les 
 
 Les citations, les chiffres, les pancartes, les bandeaux, ce que disent les personnages : tout est exact, daté et sourcé. Les noms des personnages, les situations et la chaîne PANIQUE TV sont à nous, et ça se voit. On ne prête jamais une phrase inventée à une personne réelle.
 
-Une image qui circule suffit pour proposer un ajout. Le mode d'emploi : [ajouter une source](docs/ajouter-une-source.md).
+Une image qui circule suffit pour proposer un ajout. Une pancarte vue de vos yeux : le lieu et le jour suffisent. Le mode d'emploi : [ajouter une source](docs/ajouter-une-source.md).
 
 ## Les drapeaux
 

@@ -117,8 +117,8 @@ export function showAtelier(root, { bundle, save, test, back, resume = false }) 
       item('Nasse', image(own(bundle.ennemis, defaults.nasse)), { type: 'repere', char: 'N' }),
       item('Panneau', image(bundle.decors.panneau), { type: 'panneau' }),
     ]],
-    ['En face', things(bundle.ennemis)],
     ['Manif', things(bundle.recrues)],
+    ['Automates', things(bundle.ennemis)], // en deuxième rangée, la plus large : le mot tient au téléphone
     ['Décors', things(bundle.decors).filter((it) => !['panneau', ...Object.values(PROPS)].includes(it.brush.id))],
   ].map(([name, items]) => [name, items.filter((it) => it.rows)]);
 
@@ -517,8 +517,8 @@ export function showAtelier(root, { bundle, save, test, back, resume = false }) 
   const propose = async () => {
     if (!ready()) return;
     flush();
-    const { url, filled } = proposal(REPO, writeLevel(model), report.level.titre);
-    if (!filled && await copy(writeLevel(model))) say('Copié : colle-le dans la page qui s’ouvre.');
+    const { url, filled, text } = proposal(REPO, writeLevel(model), report.level.titre);
+    if (!filled && await copy(text)) say('Copié : colle-le dans la page qui s’ouvre.');
     window.open(url, '_blank', 'noopener');
   };
   const travel = (way) => {

@@ -57,6 +57,7 @@ const covers = (box, art) => Math.min(box.x1 - 1, art.x1) - Math.max(box.x0 + 1,
   && Math.min(box.y1 - 2, art.y1) - Math.max(box.y0 + 1, art.y0) > 2;
 const GROUP = { x: 40, y: 24 }; // des unités identiques aussi proches font un groupe : un seul « ! », un seul « KOF ! »
 const SAFE_TOP = 100; // pixels CSS en haut de l'écran laissés au HUD, au moins (bandeau au pouce, barre de vie du boss) ; plus s'il descend plus bas
+const DOWN_SHAKE = 2; // la secousse d'une unité hors service : moins que la plus petite explosion (`min(9, r / 5)`)
 const FOLLOW = { x: 9 / 60, y: 7 / 60 }; // part du chemin vers le héros que la caméra fait à chaque pas de simulation
 const KETTLE_SIZE = 10; // le décompte de la nasse, en pixels du jeu : il se lit de loin
 const KETTLE_LAST = 5; // les dernières secondes du décompte passent à l'or
@@ -75,6 +76,26 @@ const isWalkingAutomaton = (def) => def.camp === 'automates' && def.deplacement 
 // Valentin, 16 novembre 2026 : « Le gain d'abord : les gains, « +1 », « ON REPART D'ICI » et les noms de spéciale passent
 // toujours : la pancarte qu'ils touchent se baisse un instant. Les slogans, eux, laissent la pancarte levée. »
 const leads = (f) => Boolean(f.gain || f.lead);
+
+/**
+ * Deux mots de notre camp, du même tireur, qui se recouvrent à l'écran (le héros court derrière ses
+ * « DÉSOBÉISSONS ! ») : l'ancien s'efface derrière le plus récent, au lieu de donner « DÉSOBÉISSONS !S ! ». Le dessin
+ * seulement : les projectiles et leurs boîtes ne changent pas. Un mot d'en face (`team: 'ordre'`) blesse par sa tête :
+ * il s'écrit toujours. Les mots tirés à la verticale ne sont pas concernés.
+ * @param {(p: object) => number} width  la largeur du mot écrit, en pixels du jeu
+ * @returns {Set<object>} les mots à ne pas écrire à cette image
+ */
+export function buriedWords(projectiles, width) {
+  const words = projectiles.filter((p) => p.word && p.team !== 'ordre' && !p.text && p.owner && !p.dead && !p.upright);
+  const buried = new Set();
+  for (const old of words) {
+    const covered = words.some((p) => p !== old && p.owner === old.owner && p.age < old.age
+      && Math.abs(p.y - old.y) < (p.h + old.h) / 2 + 4
+      && Math.abs(p.x + p.w / 2 - (old.x + old.w / 2)) < (width(p) + width(old)) / 2);
+    if (covered) buried.add(old);
+  }
+  return buried;
+}
 
 export class Renderer {
   constructor(canvas, textCanvas, bundle) {
@@ -254,6 +275,7 @@ export class Renderer {
       } else if (e.type === 'down') {
         this.rings.push({ x: e.x, y: e.y, t: 0.3, color: e.end === 'greve' ? '#f6c21c' : '#f4f4f4' });
         this.burst(e.x, e.y, e.end === 'greve' ? '#f6c21c' : '#94b0c2', 8, 80);
+        this.shake = Math.max(this.shake, DOWN_SHAKE); // en « Effets réduits », aucune secousse (`jolt`)
       } else if (e.type === 'dispersed') {
         // La manif perd du monde : combien et pourquoi, au même style que les « + 20 », et ceux qui s'en vont.
         const [one, many] = LOSS_WORDS[e.reason] || LOSS_WORDS.charge;
@@ -398,6 +420,10 @@ export class Renderer {
     this.voice = talker ? this.textBox(talker.bubble.text, talker.x + talker.w / 2 - cx, talker.y - 10 - cy, 5.5, 80) : null;
     // Sous la note de déblocage, la voix descend juste sous elle.
     this.voiceDy = this.voice && note && overlaps(this.voice, note) ? note.y1 + 2 - this.voice.y0 : 0;
+    // Au pouce, tant que le panneau lu est à l'écran, la voix (la bulle du drone) ne se pose pas dans sa bande : elle
+    // passe dessous, comme la bulle du boss.
+    const band = board && this.voice && document.body.classList.contains('tactile') ? board.box : null;
+    if (band && this.voice.y0 + this.voiceDy < band.y1 && this.voice.y1 + this.voiceDy > band.y0) this.voiceDy = band.y1 + 2 - this.voice.y0;
     if (this.voiceDy) Object.assign(this.voice, { y0: this.voice.y0 + this.voiceDy, y1: this.voice.y1 + this.voiceDy });
     if (this.voice) this.boxes.push(this.voice);
     this.combatBefore(game); // les coups se lisent : les pancartes du cortège s'effacent devant eux
@@ -425,7 +451,8 @@ export class Renderer {
     this.combatMiddle(); // ceux qui quittent la manif ou la rejoignent
     if (game.boss) this.boss(game.boss);
     this.hero(game.hero);
-    for (const p of game.projectiles) this.projectile(p);
+    const buried = buriedWords(game.projectiles, (p) => p.word.length * this.fit(7.5) * 0.5);
+    for (const p of game.projectiles) this.projectile(p, buried.has(p));
     for (const c of game.clouds) this.cloud(c);
     for (const p of this.particles) {
       ctx.fillStyle = p.color;
@@ -1557,9 +1584,11 @@ export class Renderer {
     this.ctx.globalAlpha = 1;
   }
 
-  projectile(p) {
+  /** @param {boolean} buried  un mot recouvert par le suivant du même tireur (`buriedWords`) : il ne s'écrit pas */
+  projectile(p, buried = false) {
     const x = p.x - this.cx;
     const y = p.y - this.cy;
+    if (p.word && buried) return;
     if (p.word && p.text) { // un mot d'en face : sa tête devant, ses lettres derrière (wordBox)
       const box = wordBox(p);
       this.label(p.word, box.x - this.cx + box.w / 2, y - 1, { size: 7.5, color: '#e43b44' });

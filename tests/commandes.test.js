@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withKeys, KEY_NAMES, brief, mentions, padInUse } from '../src/client/input.js';
 import { loadContent } from '../tools/content.mjs';
-import { askSpecial } from '../src/client/ui.js';
+import { askSpecial, specialChip } from '../src/client/ui.js';
 
 test('le clignotement reconnaît la spéciale sous les mêmes formes que le panneau', () => {
   for (const text of ['[spéciale] : lance-la', '[ spéciale ] : lance-la', '[Speciale]', 'J ou [SPÉCIALE]']) {
@@ -183,13 +183,36 @@ test('Options du menu : effacer demande confirmation, et Annuler a la main', asy
   assert.match(root.textContent, /Progression effacée/);
 });
 
-test('Commandes : le tableau, depuis le menu, sans rien de dangereux à côté', async () => {
-  const { ui, root, buttons } = await screens({ device: 'pouce' });
+test('Commandes : la colonne de l’appareil en main, puis les autres sur demande, sans rien de dangereux à côté', async () => {
+  const { ui, root, buttons, press } = await screens({ device: 'pouce' });
   ui.menu = () => {};
   ui.controls();
-  assert.deepEqual(buttons(), ['← Retour']);
-  assert.equal(root.querySelector('th.ici').textContent, 'Tactile', 'la colonne de l’appareil en main ressort');
+  assert.deepEqual(buttons(), ['Autres appareils', '← Retour']);
+  assert.deepEqual(root.querySelectorAll('th').map((th) => th.textContent), ['', 'Tactile'], 'seule la colonne de l’appareil en main');
   assert.match(root.textContent, /SAUT/);
+  assert.doesNotMatch(root.textContent, /ESPACE/);
+  press('Autres appareils');
+  assert.deepEqual(buttons(), ['← Retour']);
+  assert.deepEqual(root.querySelectorAll('th').map((th) => th.textContent), ['', 'Clavier', 'Manette', 'Tactile']);
+  assert.equal(root.querySelector('th.ici').textContent, 'Tactile', 'la colonne de l’appareil en main ressort');
+  ui.refreshKeys(); // l'appareil change : les trois colonnes restent
+  assert.equal(root.querySelectorAll('th').length, 4);
+});
+
+test('menu : « Collection » sans compteur avant tout déblocage ; « Tuto » seulement quand « Jouer » ne mène plus au tuto', async () => {
+  const { loadContent } = await import('../tools/content.mjs');
+  const { allCards, cardKey } = await import('../src/client/collection.js');
+  const { bundle } = loadContent();
+  const { ui, save, buttons } = await screens();
+  ui.bundle = { ...bundle, heros: {} }; // sans héros : la troupe du menu n'a pas de dessin à faire ici
+  Object.assign(save, { termines: {}, records: {}, decouvertes: [] });
+  ui.menu();
+  assert.ok(buttons().includes('Collection'), buttons().join(' | '));
+  assert.ok(!buttons().includes('Tuto'), '« Jouer » mène au tuto');
+  Object.assign(save, { tuto: true, decouvertes: ['niveaux:get-ready-with-me', cardKey(allCards(ui.bundle)[0])] }); // le tuto passé, une carte débloquée
+  ui.menu();
+  assert.ok(buttons().some((b) => /^Collection \d+\/\d+$/.test(b)), buttons().join(' | '));
+  assert.ok(buttons().includes('Tuto'), 'le tuto reste accessible depuis le menu');
 });
 
 test('pause : les touches de l’appareil en main, en une ligne', async () => {
@@ -198,4 +221,12 @@ test('pause : les touches de l’appareil en main, en une ligne', async () => {
   const line = root.querySelector('.touches').textContent;
   assert.match(line, /Croix avancer/);
   assert.match(line, /B spéciale/);
+});
+
+test('la puce de la spéciale : au pouce, le nom seul (le nombre est sous SPÉ) ; au clavier et à la manette, touche, nom et nombre', () => {
+  const special = { nom: 'TAXEZ !' };
+  assert.deepEqual(specialChip(special, 3, 'pouce'), { key: null, text: 'TAXEZ' });
+  assert.deepEqual(specialChip(special, 3, 'clavier'), { key: 'K', text: ' TAXEZ × 3' });
+  assert.deepEqual(specialChip(special, 0, 'manette'), { key: 'B', text: ' TAXEZ × 0' });
+  assert.equal(specialChip(null, 3, 'pouce'), null);
 });

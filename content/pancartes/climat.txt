@@ -1,5 +1,5 @@
 # Marches pour le climat : pancartes vues et slogans scandés, relevés dans la presse.
-# Une ligne = une pancarte : TEXTE | où et quand — source
+# Une ligne = une pancarte : TEXTE | où et quand — lien (vue de ses yeux : le lieu et le jour suffisent)
 PLUS DE PINGOUINS SUR LA BANQUISE, MOINS DE MANCHOTS À L'ELYSÉE | vue à Paris, mai 2019 — https://reporterre.net/Le-succes-des-marches-pour-le-climat-prepare-des-actions-plus-engagees | rareté: épique | était: PLUS DE PINGOUINS SUR LA BANQUISE, MOINS DE MANCHOTS À L’ELYSÉE
 LA PLANÈTE EST PLUS CHAUDE QUE NOTRE-DAME-DE-PARIS | vue à Paris, mai 2019 — https://reporterre.net/Le-succes-des-marches-pour-le-climat-prepare-des-actions-plus-engagees | rareté: épique
 LA DÉFORESTATION, C'EST UNIQUEMENT DANS LE CALEÇON | vue à Paris, mai 2019 — https://reporterre.net/Le-succes-des-marches-pour-le-climat-prepare-des-actions-plus-engagees | rareté: épique | était: LA DÉFORESTATION, C’EST UNIQUEMENT DANS LE CALEÇON

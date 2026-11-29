@@ -1,5 +1,5 @@
 # Enseignants, lycéens, étudiants : pancartes vues et slogans scandés, relevés dans la presse.
-# Une ligne = une pancarte : TEXTE | où et quand — source
+# Une ligne = une pancarte : TEXTE | où et quand — lien (vue de ses yeux : le lieu et le jour suffisent)
 MOINS DE CRS, PLUS DE TENDRESSE | vue à Nantes ou Saint-Nazaire, oct. 2026 — https://www.ouest-france.fr/education/en-images-mobilisation-des-lyceens-entre-humour-et-revendication-florilege-des-pancartes-brandies-en-manifestation-f0487886-c6e0-11f1-b3f5-183597cb1094 | rareté: rare
 Y’A QU’AU FOOT QU’ON PEUT SUPPORTER LES BLEUS | vue à Nantes ou Saint-Nazaire, oct. 2026 — https://www.ouest-france.fr/education/en-images-mobilisation-des-lyceens-entre-humour-et-revendication-florilege-des-pancartes-brandies-en-manifestation-f0487886-c6e0-11f1-b3f5-183597cb1094 | rareté: légendaire
 LIBERTÉ DE MANIFESTER, ÉGALITÉ ENTRE LES LYCÉES, FRATERNITÉ POUR LA SCOLARITÉ | vue à Nantes, oct. 2026 — https://www.ouest-france.fr/education/en-images-mobilisation-des-lyceens-entre-humour-et-revendication-florilege-des-pancartes-brandies-en-manifestation-f0487886-c6e0-11f1-b3f5-183597cb1094

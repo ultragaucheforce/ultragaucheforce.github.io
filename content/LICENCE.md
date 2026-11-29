@@ -15,7 +15,7 @@ Pour un contenu précis, ajoutez l'auteur donné par la clé `auteur` de sa fich
 - **Bruitages** : chaque fiche de `content/sons/` porte sa licence (`CC0-1.0` pour les sons synthétisés ; `CC0-1.0`, `CC-BY-4.0` ou `CC-BY-SA-3.0` pour les enregistrements, avec leur auteur et leur `source`).
 - **Musiques** : elles ne sont pas dans le dépôt. `content/musiques/` ne contient que des liens ; chaque piste reste sous la licence de son artiste.
 - **Citations réelles** : brèves, sourcées, reproduites pour informer et commenter ; elles appartiennent à leurs auteurs.
-- **Pancartes vues en manif** : créditées avec le lieu, la date et la source.
+- **Pancartes vues en manif** : créditées avec le lieu et la date, et la source quand elles sont tirées d'un article.
 
 ## Le code
 

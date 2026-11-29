@@ -61,6 +61,11 @@ export function loadLevel(game) {
   const bosses = Object.values(bundle.boss || {});
   const forced = Object.hasOwn(bundle.boss || {}, level.boss || '') ? bundle.boss[level.boss] : null;
   const bossDef = bossAt && (forced || (bosses.length ? game.rng.pick(bosses) : null));
-  if (bossDef) game.boss = createBoss(bossDef, bossAt.x, bossAt.y);
+  if (bossDef) {
+    game.boss = createBoss(bossDef, bossAt.x, bossAt.y);
+    // `pv-boss` : le niveau règle la vie de son boss, en pourcentage de sa fiche : le cadran de difficulté de la campagne.
+    const share = Number(level['pv-boss'] ?? 100);
+    if (share !== 100) game.boss.hp = game.boss.hpMax = Math.max(1, Math.round((bossDef.pv * share) / 100));
+  }
   else for (const p of game.props) if (p.kind === 'sortie') p.on = true;
 }

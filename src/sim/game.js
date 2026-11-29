@@ -13,6 +13,8 @@
 //   recruit {id, n, crowd, x, y} · overrun {x, y, feet, crowd} : une ligne cède, sa vie à zéro
 //   dispersed {n, crowd, reason, x, y, gone} : la manif perd du monde (reason : 'charge' | 'gaz' | 'chute' | 'interpelle'
 //     | 'touche' ; gone : où étaient les manifestants qui ne sont plus dessinés, six au plus)
+//   tier {level, up, first, text?, credit?, x, y} : la manif change de palier (`MANIF_TIERS`) ; `first` : la première
+//     fois dans la partie, avec le slogan qu'elle scande (`text`, `credit`) ; en redescendant, `up` est faux
 //   kettle {state: 'start', x} puis {state: 'end', reason: 'out' | 'broken' | 'time'} · drop {x, y, n}
 //   discover {kind: 'heros' | 'ennemi' | 'recrue' | 'boss' | 'mot', id} : une seule fois par partie
 //   decorDown {id, x, y} : un décor à `pv` est cassé · offAir {seconds, x} : la régie cassée coupe l'antenne
@@ -22,7 +24,8 @@
 //   recruits     [{ id, def, x, y, w, h, joined, animTime }] : à rejoindre en les touchant ou en leur tendant un tract
 //   addCrowd(n)  des gens rejoignent · disperse(part, raison) en disperse une part · loseCrowd(n, raison) en retire n
 //                (jamais sous 1 avec un cortège)
-//   power()      multiplicateur des dégâts des projectiles du héros : le nombre fait la force
+//   power()      multiplicateur des dégâts des projectiles du héros : le nombre fait la force, un cran par palier
+//   tier         le palier de la manif (0 à 3) · tierBest : le plus haut atteint dans la partie (voir `manif.js`)
 //   kettle       null | { x, t, limit, x0, x1 } : nasse en cours (x0, x1 = bords intérieurs des lignes)
 //   lines        les lignes qui tiennent au début du pas (débordement, nasse) : elles arrêtent les deux camps
 //   offAir       secondes d'antenne coupée qui restent (la régie cassée) : PANIQUE TV se tait (voir `cutAir`)
@@ -42,7 +45,9 @@ import { updateProjectiles } from './projectile.js';
 import { updateBoss, hurtBoss } from './boss.js';
 import { loadLevel, toList, playable } from './level.js';
 import { updateProps } from './props.js';
-import { updateRecruits, updateCortege, syncCortege, visibleCortege, updateKettle, drawSign, bringSigns } from './manif.js';
+import {
+  updateRecruits, updateCortege, syncCortege, visibleCortege, updateKettle, drawSign, bringSigns, updateTier, tierPower, tierOf,
+} from './manif.js';
 
 export const DT = 1 / 60;
 export { PANIC_STEPS }; // seuils ALERTE puis HYSTÉRIE (`panic.js`)
@@ -102,6 +107,8 @@ export class Game {
     this.signs = []; // les pancartes arrivées dans la manif pendant cette partie, dans l'ordre
     this.boss = null;
     this.crowd = 0; // la manif : nombre de manifestants
+    this.tier = 0; // le palier de la manif (0 à 3, voir `MANIF_TIERS`) : il suit `crowd`, dans les deux sens
+    this.tierBest = 0; // le plus haut palier atteint dans cette partie : son grand moment ne se rejoue pas
     this.recruits = [];
     this.nasses = []; // repères « N » de la carte
     this.fires = []; // les feux de poubelle allumés par la panique : { x, y } (centre, au sol)
@@ -120,8 +127,10 @@ export class Game {
     loadLevel(this); // world, hero, checkpoint, enemies, props, decors, boss
     this.stack = Array(opts.lives ?? START_LIVES).fill(this.hero.def.id);
     this.recordTrail();
+    const start = level.manif ?? (level.cortege ? 10 : 0);
+    this.tier = this.tierBest = tierOf(start); // la manif de départ : son palier est acquis, sans grand moment
     // Dans le tuto, le cortège de départ part sans pancarte : la première note n'en est pas une, elle arrive plus tard.
-    this.addCrowd(level.manif ?? (level.cortege ? 10 : 0), !opts.tutorial);
+    this.addCrowd(start, !opts.tutorial);
     this.panic += level.panique ?? 0; // la panique de départ du niveau (`panique`), sous le premier palier
     this.discover('heros', this.hero.def.id);
   }
@@ -612,6 +621,7 @@ export class Game {
     this.crowd += Math.round(n);
     if (signs) bringSigns(this, n);
     syncCortege(this);
+    updateTier(this);
   }
 
   /**
@@ -636,15 +646,19 @@ export class Game {
     this.crowd -= lost;
     this.stats.dispersed += lost;
     syncCortege(this);
+    updateTier(this);
     const { hero } = this;
     const where = at ?? this.cortege[0] ?? { x: hero.x + hero.w / 2, y: hero.y };
     this.emit('dispersed', { n: lost, crowd: this.crowd, reason, x: where.x, y: where.y, gone });
     return lost;
   }
 
-  /** Le nombre fait la force : multiplicateur des dégâts des projectiles du héros (1 quand il est seul). */
+  /**
+   * Le nombre fait la force : multiplicateur des dégâts des projectiles du héros, un cran par palier de la manif
+   * (`MANIF_TIERS`, `manif.js`). 1 quand il est seul.
+   */
   power() {
-    return 1 + Math.log10(1 + this.crowd) / 2;
+    return this.crowd > 0 ? tierPower(this.tier) : 1;
   }
 
   /** Signale une découverte (personnage, mot, panneau…) : une seule fois par partie. */

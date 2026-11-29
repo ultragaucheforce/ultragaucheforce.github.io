@@ -8,6 +8,7 @@ import { withKeys } from './input.js';
 import { dodge } from './consigne.js';
 import { KETTLE_FLOOR } from '../sim/enemy.js';
 import { wordBox } from '../sim/projectile.js';
+import { FEEL } from '../sim/hero.js';
 
 const TILE = 16;
 /** Le panneau du tuto, mis en avant : corps du texte et largeur en pixels du jeu, durée de son entrée en secondes. */
@@ -31,6 +32,10 @@ const WARNS = new Set(['tire', 'fonce', 'charge', 'projecteur']); // les réacti
 const BLOOM = 0.3; // secondes pour que la fleur d'une unité hors service pousse
 const MAX_FLOATERS = 4; // textes flottants à l'écran en même temps, au plus : le plus ancien s'efface
 const FADE = 0.25; // secondes pour qu'un texte flottant évincé s'efface
+const CHANT_TIME = 2.4; // secondes à l'écran du slogan scandé au passage d'un palier
+const CHANT_SIZE = 11; // sa taille, en pixels du jeu
+const TIER_GLOW = [null, '#f4f4f4', '#ffe08a', '#f6c21c']; // la traînée des tracts à chaque palier de la manif
+const TIER_SHAKE = 7; // la secousse du passage d'un palier
 const MIN_TEXT = 11; // taille d'un texte du monde à l'écran, en pixels CSS, au moins : lisible sur téléphone
 const SIGN_UP = 1; // une pancarte levée le reste au moins une seconde…
 const SIGN_DOWN = 0.5; // … et une pancarte baissée attend une demi-seconde avant de se relever
@@ -59,6 +64,9 @@ const GROUP = { x: 40, y: 24 }; // des unités identiques aussi proches font un 
 const SAFE_TOP = 100; // pixels CSS en haut de l'écran laissés au HUD, au moins (bandeau au pouce, barre de vie du boss) ; plus s'il descend plus bas
 const DOWN_SHAKE = 2; // la secousse d'une unité hors service : moins que la plus petite explosion (`min(9, r / 5)`)
 const FOLLOW = { x: 9 / 60, y: 7 / 60 }; // part du chemin vers le héros que la caméra fait à chaque pas de simulation
+const REST_BAND = 0.35; // en l'air, la caméra garde la hauteur du dernier appui tant que les pieds restent dans cette part de la vue
+const FALL = { from: 200, look: 0.25 }; // en chute (px/s), la vue descend jusqu'à cette part de sa hauteur, à pleine vitesse
+const SHIFT_STEP = 6; // ce décalage de la cible (dernier appui, chute) change de 6 px par pas au plus : la vue ne part ni ne s'arrête d'un coup
 const KETTLE_SIZE = 10; // le décompte de la nasse, en pixels du jeu : il se lit de loin
 const KETTLE_LAST = 5; // les dernières secondes du décompte passent à l'or
 const overlaps = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
@@ -143,6 +151,8 @@ export class Renderer {
     this.watch = new WeakMap(); // état précédent de chaque unité, pour le « ! » quand elle repère le héros
     this.shake = 0;
     this.reduced = false;
+    this.chant = null; // { text, t } : le slogan que scande la manif en passant un palier, un seul à la fois (`absorb`)
+    this.tier = 0; // le palier de la manif à cette image : les tracts se dessinent plus forts (`projectile`)
     this.anchor = 0.62; // hauteur des pieds du héros à l'écran (0 = haut, 1 = bas) : on voit ce qu'il y a sous terre
     this.demo = false; // démo du menu : pas de panneaux par-dessus le titre
     this.device = 'clavier'; // l'appareil dont les panneaux disent les touches : clavier, manette ou pouce
@@ -186,7 +196,10 @@ export class Renderer {
     this.hurt = null;
     this.edge = 0;
     this.shake = 0;
+    this.chant = null;
     this.sign = { text: '', t: 0 };
+    this.rest = null; // le dernier appui : celui d'avant ne vaut plus
+    this.shift = 0;
     const t = this.target(game);
     this.cam.x = t.x;
     this.cam.y = t.y;
@@ -202,8 +215,31 @@ export class Renderer {
     const maxY = world.h * TILE - this.viewH;
     const x = hero.x + Math.round(hero.w / 2 - this.viewW / 2) + hero.facing * 28;
     // Quand le héros vise en haut ou en bas, la vue se décale du même côté : on voit où l'on creuse.
-    const y = hero.y + hero.h - Math.round(this.viewH * this.anchor) + Math.round((hero.aim || 0) * this.viewH * 0.22);
+    const y = this.footing(hero) - Math.round(this.viewH * this.anchor) + Math.round((hero.aim || 0) * this.viewH * 0.22);
     return { x: Math.min(maxX, Math.max(0, x)), y: maxY < 0 ? maxY : Math.min(maxY, Math.max(0, y)) };
+  }
+
+  /** La hauteur des pieds que la caméra vise : les pieds, plus le décalage tenu par `settle` (entier une fois posé). */
+  footing(hero) {
+    return hero.y + hero.h + (this.shift || 0);
+  }
+
+  /**
+   * Le décalage vertical de la cible, une fois par pas. Au sol, ou accroché à un mur (une grimpe monte avec la vue),
+   * aucun. En l'air, la cible garde le dernier appui tant que les pieds restent dans une bande de REST_BAND × la hauteur
+   * de vue au-dessus : un saut ne fait plus monter toute l'image ; plus haut, elle suit les pieds depuis le haut de la
+   * bande. Plus bas que le dernier appui et en chute rapide, elle descend vers FALL.look × la hauteur de vue, au prorata de
+   * la vitesse. Le décalage ne change jamais de plus de SHIFT_STEP pixels par pas : la vue ne part ni ne s'arrête d'un
+   * coup (au départ d'un rebord, à l'atterrissage, sur un mur attrapé ou un rebord atteint).
+   */
+  settle(hero) {
+    const feet = hero.y + hero.h;
+    if (hero.onGround || hero.onWall || this.rest == null) this.rest = feet;
+    const want = feet > this.rest
+      ? (hero.vy > FALL.from ? Math.round(this.viewH * FALL.look * Math.min(1, hero.vy / FEEL.maxFall)) : 0)
+      : Math.min(this.rest - feet, Math.round(this.viewH * REST_BAND));
+    const shift = this.shift || 0;
+    this.shift = shift + Math.max(-SHIFT_STEP, Math.min(SHIFT_STEP, want - shift));
   }
 
   // ---------------------------------------------------------------- effets (hors simulation)
@@ -219,6 +255,16 @@ export class Renderer {
         this.burst(e.x, e.y, '#566c86', 8, 30 + e.r);
         this.shake = Math.max(this.shake, Math.min(9, e.r / 5));
       } else if (e.type === 'shake') this.shake = Math.max(this.shake, e.force);
+      else if (e.type === 'tier' && e.first && !this.demo) {
+        // La manif passe un palier pour la première fois : elle scande un slogan, en grand, qui remplace le précédent.
+        // Rien dans la démo du menu ; en « Effets réduits », le texte seul.
+        if (e.text) this.chant = { text: e.text, t: CHANT_TIME };
+        if (!this.reduced) {
+          this.shake = Math.max(this.shake, TIER_SHAKE);
+          this.rings.push({ x: e.x, y: e.y + 8, t: 0.3, color: '#f6c21c' });
+          this.burst(e.x, e.y, '#f6c21c', 16, 120);
+        }
+      }
       else if (e.type === 'fire') {
         this.burst(e.x, e.y - 14, '#ef7d57', 12, 70);
         this.burst(e.x, e.y - 14, '#f6c21c', 8, 50);
@@ -257,6 +303,7 @@ export class Renderer {
         this.burst(e.x + TILE / 2, e.y, '#f6c21c', 10, 70);
       } else if (e.type === 'respawn') {
         this.hurt = null;
+        this.rest = null; // reposé au point de reprise sans `snap` : le dernier appui d'avant la chute ne vaut plus
       } else if (e.type === 'hurt') {
         // Le héros touché : par quoi au-dessus de lui, ce qu'il lui reste, un liseré rouge, des éclats du côté du coup.
         this.hurt = { t: 1.2, hp: e.hp, max: e.max, dir: e.kind === 'gaz' ? 0 : e.dir };
@@ -338,6 +385,7 @@ export class Renderer {
   tick(dt) {
     this.clock += dt;
     this.shake = Math.max(0, this.shake - dt * 22);
+    if (this.chant && (this.chant.t -= dt) <= 0) this.chant = null;
     for (const p of this.particles) {
       p.t -= dt;
       p.vy += 420 * dt;
@@ -374,6 +422,7 @@ export class Renderer {
    * qui joue deux pas ou aucun) : le héros et le cortège qu'elle suit ne tremblent pas à l'écran.
    */
   follow(game) {
+    this.settle(game.hero);
     const goal = this.target(game);
     this.cam.x += (goal.x - this.cam.x) * FOLLOW.x;
     this.cam.y += (goal.y - this.cam.y) * FOLLOW.y;
@@ -451,6 +500,7 @@ export class Renderer {
     this.combatMiddle(); // ceux qui quittent la manif ou la rejoignent
     if (game.boss) this.boss(game.boss);
     this.hero(game.hero);
+    this.tier = game.tier || 0;
     const buried = buriedWords(game.projectiles, (p) => p.word.length * this.fit(7.5) * 0.5);
     for (const p of game.projectiles) this.projectile(p, buried.has(p));
     for (const c of game.clouds) this.cloud(c);
@@ -476,6 +526,23 @@ export class Renderer {
       } else this.board(board.text, board.x, board.y, { alpha });
     }
     if (countdown) this.label(countdown.text, countdown.x, countdown.y, { size: KETTLE_SIZE, color: countdown.last ? '#f6c21c' : '#f4f4f4' });
+    if (this.chant && !this.demo) this.chantText(this.chant);
+  }
+
+  /**
+   * Le slogan scandé au passage d'un palier : en grand, centré, sous la bande du HUD, par-dessus tout le reste.
+   * Il entre en grossissant un peu (sauf en « Effets réduits ») et s'efface en fondu.
+   */
+  chantText(chant) {
+    const age = CHANT_TIME - chant.t;
+    const grow = this.reduced ? 1 : Math.min(1, 0.85 + age * 1.5);
+    const size = CHANT_SIZE * grow;
+    const width = this.viewW * 0.8 / (this.fit(size) / size);
+    const rows = this.textBox(chant.text, 0, 0, size, width).lines;
+    const lh = this.fit(size) * 1.1;
+    const top = Math.max(this.ceiling(), this.noteBox ? this.noteBox.y1 : 0) + 4; // sous le HUD et la note de déblocage
+    const y = Math.max(top + (rows - 1) * lh, this.viewH * 0.3);
+    this.label(chant.text, this.viewW / 2, y, { size, width, color: '#f6c21c', alpha: Math.min(1, chant.t / 0.4) });
   }
 
   /**
@@ -1613,6 +1680,7 @@ export class Renderer {
       tctx.restore();
       return;
     }
+    if (p.team === 'luttes' && this.tier > 0) this.tractGlow(p, x, y);
     const rows = p.def?.sprites?.[p.image];
     if (rows && turn) {
       const img = sprite(rows, this.palette, false);
@@ -1629,6 +1697,30 @@ export class Renderer {
       this.ctx.fillStyle = p.team === 'ordre' ? '#e43b44' : '#f6c21c';
       this.ctx.fillRect(Math.round(x), Math.round(y), Math.max(2, p.w), Math.max(2, p.h));
     }
+  }
+
+  /**
+   * Plus la manif a passé de paliers, plus les tracts de notre camp se voient : une traînée derrière eux, plus longue
+   * à chaque cran, et un halo autour d'eux, plus large. Au rendu seulement : les dégâts, eux, sont `Game.power()`.
+   */
+  tractGlow(p, x, y) {
+    const { ctx } = this;
+    const t = this.tier;
+    const cx = x + p.w / 2;
+    const cy = y + p.h / 2;
+    const v = Math.hypot(p.vx || 0, p.vy || 0) || 1;
+    const [ux, uy] = [(p.vx || 0) / v, (p.vy || 0) / v];
+    ctx.fillStyle = TIER_GLOW[t] || TIER_GLOW.at(-1);
+    const steps = 3 * t;
+    for (let k = 1; k <= steps; k++) {
+      const r = Math.max(1, Math.round(1 + t - (k * t) / steps));
+      ctx.globalAlpha = 0.7 * (1 - k / (steps + 1));
+      ctx.fillRect(Math.round(cx - ux * k * 3 - r / 2), Math.round(cy - uy * k * 3 - r / 2), r, r);
+    }
+    const r = Math.max(p.w, p.h) + 2 * t;
+    ctx.globalAlpha = 0.2 + 0.1 * t;
+    ctx.fillRect(Math.round(cx - r / 2), Math.round(cy - r / 2), r, r);
+    ctx.globalAlpha = 1;
   }
 
   cloud(c) {

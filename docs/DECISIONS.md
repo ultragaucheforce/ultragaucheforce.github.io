@@ -65,6 +65,7 @@ Valentin : « l'objectif c'est de faire la plus grosse manif pacifiste pour alle
 On ne gagne pas en tirant plus, mais en arrivant plus nombreux.
 
 - **Le nombre est la ressource** : chaque recrue ajoute du monde, une assemblée générale multiplie. Plus on est nombreux, plus les tracts font de dégâts.
+- **Paliers visibles** (Valentin : « À 100, 300 et 1 000 manifestants : la manif scande un vrai slogan, repousse les automates à l'écran, et les tracts passent un cran. ») : à côté du compteur, la force des tracts (« ×2 ») ; le premier passage d'un palier dans la partie est un moment (le slogan en grand, un arrêt sur image, une secousse, la foule qui acclame) ; dispersée sous un seuil, la manif perd son cran, sans fanfare.
 - **Une ligne a une vie** : barrage, blindé, grille. Les tracts l'entament, la manif la pousse, d'autant plus fort qu'elle est nombreuse : explorer pour recruter fait passer plus vite.
 - **Jamais d'impasse** : même seul, on finit par casser une ligne à coups de tracts. Une nasse est levée au bout de vingt secondes.
 - **Disperser, pas éliminer** : une charge ou du gaz dispersent une part de la manif, un automate emmène des manifestants ; on lit combien et pourquoi (« − 12 gazés »). Une unité finit hors service, un boss s'éjecte.

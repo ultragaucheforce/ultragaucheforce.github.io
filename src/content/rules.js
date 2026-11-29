@@ -431,8 +431,9 @@ export function buildLevel(f, ctx, report) {
     citation: str(), fiche: list(),
     // `panique` : la panique de PANIQUE TV au départ, sous le premier palier (`PANIC_STEPS`) (le tuto s'en sert pour montrer l'alerte).
     panique: num(0, PANIC_STEPS[0] - 1, 0),
-    // `pv-boss` : les points de vie du boss de ce niveau, en pourcentage de ceux de sa fiche (100 par défaut).
-    'pv-boss': num(20, 100, 100),
+    // `pv-boss` : les points de vie du boss de ce niveau, en pourcentage de ceux de sa fiche (100 par défaut). C'est le
+    // cadran de la campagne : il croît de niveau en niveau, et dépasse 100 pour les derniers.
+    'pv-boss': num(20, 300, 100),
     manif: num(0, 5000, 0), 'nasse.ennemi': str(), 'nasse.nombre': num(1, 6, 3), 'nasse.vitesse': num(4, 80, 18),
     'nasse.rythme': num(0, 600, 0), // secondes entre deux nasses qui reviennent d'elles-mêmes (0 : seulement aux repères « N »)
     ...CREDITS,

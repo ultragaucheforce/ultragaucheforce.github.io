@@ -626,6 +626,8 @@ test('boss : « pv-boss » règle sa vie en pourcentage de sa fiche ; sans la cl
   const reduced = new Game(bundle, 'arene', { seed: 4, level: { ...arene, 'pv-boss': 60 } }).boss;
   assert.equal(reduced.hpMax, Math.round(bundle.boss.gros.pv * 0.6));
   assert.equal(reduced.hp, reduced.hpMax, 'il entre en scène avec toute sa vie réduite');
+  const raised = new Game(bundle, 'arene', { seed: 4, level: { ...arene, 'pv-boss': 270 } }).boss;
+  assert.equal(raised.hpMax, Math.round(bundle.boss.gros.pv * 2.7), 'au-delà de 100, le boss a plus de vie que sa fiche');
 });
 
 test('boss : se réveille à l’approche, change de phase, s’éjecte, puis ouvre la sortie', () => {

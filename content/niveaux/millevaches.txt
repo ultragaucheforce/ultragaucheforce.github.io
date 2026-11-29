@@ -7,7 +7,7 @@ fiche: tarnac-relaxe
 fiche: blesses-comptage
 fond: campagne
 cortege: oui
-pv-boss: 45
+pv-boss: 20
 manif: 3
 heros: tyrannogauchiste
 musique: countryside-explosions

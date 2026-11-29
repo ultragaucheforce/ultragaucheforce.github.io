@@ -6,8 +6,9 @@ fiche: gardes-a-vue-concorde
 fiche: dechets-paris-10-000-tonnes
 fond: ville
 cortege: oui
+pv-boss: 155
 heros: melenchon
-camarades: tyrannogauchiste | sale-gosse
+camarades: sale-gosse
 nasse.ennemi: robot-bouclier
 nasse.nombre: 3
 nasse.vitesse: 20

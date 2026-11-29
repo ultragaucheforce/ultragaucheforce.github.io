@@ -10,8 +10,9 @@ fiche: cnews-amendes-novembre-2024
 boss: bollore
 fond: ville
 cortege: oui
+pv-boss: 230
 manif: 5
-camarades: tyrannogauchiste | sniper
+camarades: sniper
 manchette: La France Indigne
 manchette: LFI : le nazisme est-il passé à l'extrême gauche ?
 manchette: Manif anti-police : Fallait-il l'interdire ?

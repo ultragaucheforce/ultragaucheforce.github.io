@@ -6,6 +6,7 @@ fiche: requisition-suspendue-gonfreville
 fiche: stations-perturbees-octobre-2022
 fond: campagne
 cortege: oui
+pv-boss: 150
 manif: 5
 heros: ecoterroriste
 musique: internationale

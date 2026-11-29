@@ -79,12 +79,12 @@ test('symbole de tuile déjà pris', () => {
   });
 });
 
-test('pv-boss : un pourcentage borné, de 20 à 300', () => {
+test('pv-boss : un pourcentage borné, de 20 à 200', () => {
   const map = [SKY, SKY, SKY, SKY, SKY, SKY, '..D......S..', GROUND];
   const errors = (value) => errorsOf('content/niveaux/essai.txt', level(map, `pv-boss: ${value}\n`));
-  for (const ok of [20, 60, 100, 270, 300]) assert.deepEqual(errors(ok), [], `pv-boss: ${ok} est permis`);
-  for (const bad of [0, 19, 301]) {
-    expectError(errors(bad), { line: 2, message: new RegExp(`« pv-boss » doit être entre 20 et 300 \\(reçu : ${bad}\\)`) });
+  for (const ok of [20, 60, 100, 150, 200]) assert.deepEqual(errors(ok), [], `pv-boss: ${ok} est permis`);
+  for (const bad of [0, 19, 201, 300]) {
+    expectError(errors(bad), { line: 2, message: new RegExp(`« pv-boss » doit être entre 20 et 200 \\(reçu : ${bad}\\)`) });
   }
 });
 

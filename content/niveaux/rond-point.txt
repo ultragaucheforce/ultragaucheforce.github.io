@@ -6,7 +6,7 @@ fiche: comptage-17-novembre-2018
 fiche: blesses-comptage
 fond: campagne
 cortege: oui
-pv-boss: 120
+pv-boss: 110
 manif: 5
 nasse.ennemi: robot-bouclier
 nasse.nombre: 3

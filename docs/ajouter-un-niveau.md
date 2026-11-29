@@ -66,7 +66,7 @@ Déposé dans `content/niveaux/`, il devient une étape du plan de campagne, à 
 | `heros` | le héros avec lequel on essaie le niveau dans l'Atelier. En jeu, le joueur choisit parmi ceux qu'il a débloqués ; la première fois, le hasard choisit. Sans cette clé ni choix du joueur, un héros jouable est tiré au hasard, le même pour une même graine |
 | `camarades` | l'ordre des héros libérés, séparés par une barre verticale : `melenchon \| zucman` (sinon au hasard) |
 | `boss` | facultatif : impose un boss de `content/boss/`. Sans cette ligne, le boss du `Y` est tiré au hasard à chaque partie |
-| `pv-boss` | facultatif : les points de vie du boss de ce niveau, en pourcentage de ceux de sa fiche (20 à 300, défaut 100). C'est le cadran de la campagne : il croît de niveau en niveau (20 au premier niveau, 300 au dernier), pour que la difficulté monte. Pour placer un nouveau niveau, mesurez-le au robot (`npm run robot`) entre ses voisins |
+| `pv-boss` | facultatif : les points de vie du boss de ce niveau, en pourcentage de ceux de sa fiche (20 à 200, défaut 100). C'est le cadran de la campagne : il croît de niveau en niveau (du premier niveau au dernier, deux fois la vie de la fiche au plus), pour que la difficulté monte. Pour placer un nouveau niveau, mesurez-le au robot (`npm run robot`) entre ses voisins |
 | `nasse.ennemi` | l'unité qui forme la nasse ; obligatoire s'il y a un `N` sur la carte |
 | `nasse.nombre` | unités de chaque côté (1 à 6, défaut 3) |
 | `nasse.vitesse` | vitesse à laquelle les lignes se referment, en pixels par seconde (4 à 80, défaut 18) |

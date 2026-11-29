@@ -6,7 +6,7 @@ fiche: gardes-a-vue-concorde
 fiche: dechets-paris-10-000-tonnes
 fond: ville
 cortege: oui
-pv-boss: 155
+pv-boss: 170
 heros: melenchon
 camarades: sale-gosse
 nasse.ennemi: robot-bouclier
@@ -92,7 +92,7 @@ j: echafaudage
 ............................................................................B.........B...........................B.........B..t............................................................................................................M.........................M...................LLLLLLL...............
 ..................................................................ps........V.........V.......PPP.................V.........VPP.............................................................................................................V.........................V..................LLLLLLLLL..............
 .................................................................MMMM.......V.........V...........................V.........V...............................................................................................................V...........s.....c.......V.................aLLLLLLLLLL.............
-....D.....x...l...c..x..u..a...m.x.a...K...Q...x.t..xo..m...c.!.MMMMMM.m...xV.........V...x........2N.........x...V.........Vj..u.Q..x...a.m....w...3...z.o.n.s...y.a.1.n.f.b...=...n.....w...a.m.n..<....>..cnm.z....Q..mwxo.cxsau.t!a..b..V.4...h..k..h.............VcaxKmxa..w..Q.$.LLLLLLLLLLLLL.c$...S.....
+....D.....x...l...c..x..u..a...m.x.a...K...Q...x.t..xo..m...c.!.MMMMMM.m...xV.........V...x........2N.........x...V.........Vj..u.Q..x...a.m....w...3..Kz.o.n.s...y.a.1.n.f.b...=...n.....w...a.m.n..<....>..cnm.z....Q..mwxo.cxsau.t!a..b..V.4...h..k..h.............VcaxKmxa..w..Q.$.LLLLLLLLLLLLL.c$...S.....
 GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGPPGGGGGGGGGGGGGGGGGGGGGGGPPGGGGPPGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMGGGG..AGGGGGGGGGGGGOOOOOOGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM
 GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..GGGGGGGGGGGGGGGGGGGGGGG..GGGG..GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMGGGG..AGGGGGGGGGGGGOOOOOOGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
 GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..GGGGGGGGGGGGGGGGGGGGGGG..GGGG..GGGGGGGGGGGGGGG...........................GGGG...................MM..........MM..........MM................GGGG..AGGGGGGGGGGGGOOOOOOGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG

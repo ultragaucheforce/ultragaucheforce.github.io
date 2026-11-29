@@ -1,5 +1,5 @@
 // La caméra verticale : posée pendant un saut, qui regarde en bas en chute, et le héros toujours loin des bords.
-// Un `Renderer` sans canevas : seules `snap`, `target` et `follow` servent, comme dans la boucle de main.js.
+// Un `Renderer` sans canevas : seules `snap`, `target`, `follow` et `absorb` servent, comme dans la boucle de main.js.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,12 +13,20 @@ import { Renderer } from '../src/client/render.js';
 const { bundle } = loadContent();
 
 // Les vues réelles, en pixels du jeu : 844 × 390 au pouce (dpr 3), et un ordinateur 1440 × 900 (dpr 2) au clavier.
-const PHONE = { viewW: 507, viewH: 234, anchor: 0.58 };
-const DESK = { viewW: 360, viewH: 225, anchor: 0.62 };
+// `ratio` : pixels CSS par pixel du jeu ; le HUD garde le haut de l'image jusqu'à `ceiling()` (60 px du jeu au pouce).
+const PHONE = { viewW: 507, viewH: 234, anchor: 0.58, ratio: 5 / 3 };
+const DESK = { viewW: 360, viewH: 225, anchor: 0.62, ratio: 4 };
 
 function camera(view) {
   const r = Object.create(Renderer.prototype);
-  return Object.assign(r, { ...view, cam: { x: 0, y: 0 } });
+  return Object.assign(r, { ...view, hudBottom: 0, cam: { x: 0, y: 0 } });
+}
+
+/** Le rebord de `ledge.mjs` : un plateau de 20 tuiles, et 30 tuiles plus bas le sol. */
+function ledge() {
+  const rows = Array.from({ length: 80 }, (_, y) => Array.from({ length: 80 }, (_, x) => (y >= 60 || (x < 20 && y >= 30) ? 'T' : '.')));
+  rows[29][14] = 'D';
+  return { titre: 'rebord', manchette: [], panneaux: {}, legende: {}, boss: '', cortege: false, fond: 'ville', carte: rows.map((r) => r.join('')) };
 }
 
 /** Une carte de `height` rangées, de la terre à partir de la rangée `floor`, le héros à la rangée `spawn`. */
@@ -71,8 +79,72 @@ test('en pleine chute, au téléphone, au moins 80 px visibles sous les pieds (i
   assert.ok(least >= 80, `${least} px sous les pieds`);
 });
 
+test('quitter un rebord et atterrir 30 tuiles plus bas : la vitesse de la vue change de 2 px par pas au plus', () => {
+  for (const jump of [true, false]) {
+    const game = new Game(bundle, 'rebord', { level: ledge(), hero: 'aubry', invincible: true });
+    for (let i = 0; i < 40; i++) game.step({});
+    const r = camera(PHONE);
+    r.snap(game);
+    let y = r.cam.y;
+    let speed = 0;
+    let jolt = 0;
+    let fastest = 0;
+    let landed = false;
+    for (let i = 0; i < 200; i++) {
+      const { hero } = game;
+      game.step({ right: true, jump: jump && hero.x > 19 * TILE - 30 && hero.x < 20 * TILE });
+      fastest = Math.max(fastest, game.hero.vy);
+      landed ||= game.hero.onGround && game.hero.y > 50 * TILE;
+      r.follow(game);
+      const v = r.cam.y - y;
+      jolt = Math.max(jolt, Math.abs(v - speed));
+      speed = v;
+      y = r.cam.y;
+    }
+    assert.ok(fastest >= FEEL.maxFall && landed, `${jump ? 'saute du rebord' : 'marche hors du rebord'} : chute à pleine vitesse, puis au sol`);
+    assert.ok(jolt <= 2, `${jump ? 'saute du rebord' : 'marche hors du rebord'} : ${jolt.toFixed(1)} px/pas²`);
+  }
+});
+
+test('la cible : le dernier appui dans la bande, le haut de la bande au-delà, plus bas en chute', () => {
+  const world = { w: 400, h: 400 };
+  const r = camera(PHONE);
+  const at = (rest, vy = 0, from = 600) => {
+    const hero = { x: 3000, y: from - 14, w: 12, h: 14, vy, facing: 1, aim: 0, onGround: false, onWall: 0 };
+    Object.assign(r, { rest, shift: 0 });
+    for (let i = 0; i < 60; i++) r.settle(hero); // le décalage arrivé
+    return from - r.target({ hero, world }).y; // où sont les pieds dans la vue
+  };
+  const posed = Math.round(PHONE.viewH * PHONE.anchor); // pieds au sol : 136 px du haut
+  assert.equal(at(650), posed - 50, 'à 50 px au-dessus du dernier appui, la cible le garde : les pieds montent dans la vue');
+  assert.equal(at(900), posed - Math.round(PHONE.viewH * 0.35), 'au-delà de la bande (0,35 × la vue), la cible suit depuis son haut');
+  assert.equal(at(500, FEEL.maxFall), posed - Math.round(PHONE.viewH * 0.25), 'en chute à pleine vitesse, la vue descend de 0,25 × sa hauteur : les pieds montent d’autant');
+  assert.equal(at(500, 150), posed, 'en chute lente, rien de plus');
+});
+
+test('après une mort, le dernier appui d’avant ne vaut plus : la cible part des pieds reposés', () => {
+  const game = new Game(bundle, 'rebord', { level: ledge(), hero: 'aubry', invincible: true });
+  const r = camera(PHONE);
+  r.snap(game);
+  for (let i = 0; i < 300 && !(game.hero.onGround && game.hero.y > 50 * TILE); i++) {
+    game.step({ right: true });
+    r.follow(game);
+  }
+  assert.ok(game.hero.y > 50 * TILE, 'descendu au pied du rebord');
+  for (let i = 0; i < 60; i++) { game.step({}); r.follow(game); }
+  game.respawn(); // reposé au point de départ, sur le rebord, 30 tuiles plus haut, et en l'air
+  game.step({});
+  r.follow(game); // main.js : la caméra suit, puis les événements arrivent
+  r.absorb(game.events.splice(0).filter((e) => e.type === 'respawn'));
+  assert.equal(r.rest, null, 'oublié à la reprise');
+  r.settle(game.hero);
+  assert.equal(r.rest, game.hero.y + game.hero.h, 'le nouveau dernier appui : les pieds reposés');
+  for (let i = 0; i < 30; i++) { game.step({}); r.follow(game); }
+  assert.equal(r.shift, 0, 'au sol sur le rebord, aucun décalage');
+});
+
 for (const id of ['chaine-info', 'bismillah']) {
-  test(`une partie entière du robot dans « ${id} » : le héros jamais à moins de 24 px du haut ou du bas de la vue`, () => {
+  test(`une partie entière du robot dans « ${id} » : le héros jamais sous le HUD, ni à moins de 24 px du bas`, () => {
     for (const view of [PHONE, DESK]) {
       const game = new Game(bundle, id, { seed: 7, invincible: true });
       const r = camera(view);
@@ -84,15 +156,15 @@ for (const id of ['chaine-info', 'bismillah']) {
       for (; steps < 60 * 420 && game.status === 'playing'; steps++) {
         game.step(botActions(game, memo));
         r.follow(game);
-        // Comme main.js : le carton d'un camarade libéré se ferme sur la caméra arrivée.
+        // Comme main.js : le carton d'un camarade libéré se ferme sur la caméra arrivée ; une reprise passe par `absorb`.
         if (game.events.some((e) => e.type === 'heroCard')) Object.assign(r.cam, r.target(game));
-        game.events.length = 0;
+        r.absorb(game.events.splice(0).filter((e) => e.type === 'respawn'));
         const { hero } = game;
         if (hero.dead) continue;
         const cy = Math.round(r.cam.y); // la caméra du dessin (`draw`) : arrondie
         top = Math.min(top, hero.y - cy);
         low = Math.min(low, view.viewH - (hero.y + hero.h - cy));
-        assert.ok(hero.y - cy >= 24 && hero.y + hero.h - cy <= view.viewH - 24,
+        assert.ok(hero.y - cy >= r.ceiling() && hero.y + hero.h - cy <= view.viewH - 24,
           `vue ${view.viewH} px, pas ${steps} : héros à ${(hero.y - cy).toFixed(0)} px du haut, ${(view.viewH - (hero.y + hero.h - cy)).toFixed(0)} px du bas`);
       }
       assert.equal(game.status, 'won', `le robot a fini le niveau (${steps} pas)`);

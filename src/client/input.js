@@ -14,6 +14,8 @@ const KEYS = {
   KeyK: 'special', KeyC: 'special', ShiftLeft: 'special', ShiftRight: 'special',
 };
 export const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'fire', 'special'];
+/** Les directions : seules à compter en jeu quand on les a enfoncées en pause ou sur un carton. Haut, c'est le saut. */
+const STEER = new Set(['left', 'right', 'down']);
 
 /**
  * Le nom court de chaque commande, tel qu'il est à l'écran sur chaque appareil. Les panneaux s'en servent :
@@ -382,8 +384,15 @@ export class Input {
       if (e.code === 'KeyP') return e.repeat || this.onPause();
       const action = KEYS[e.code];
       if (!action) return;
-      // Enfoncée hors partie (Entrée sur « C'est parti », une flèche dans un menu, en pause) : elle ne compte pas
-      // en jeu, répétitions comprises, tant qu'on ne l'a pas relâchée. Sous le carton d'un camarade, si (voir plus haut).
+      // Une direction (← → ↓) enfoncée hors partie, en pause ou sur le carton d'ouverture, compte dès la reprise si elle
+      // est encore tenue : le héros part dans le sens qu'on tient.
+      if (!this.active && STEER.has(action)) {
+        this.keys[e.code] = action;
+        return;
+      }
+      // Les autres (Entrée sur « C'est parti », Espace, ↑, tir, spéciale) ne comptent pas en jeu, répétitions
+      // comprises, tant qu'on ne les a pas relâchées : rien ne part par erreur. Sous le carton d'un camarade, si (voir
+      // plus haut).
       if (!this.active && !this.card && !e.repeat) this.menuKeys.add(e.code);
       if (!this.active || this.menuKeys.has(e.code)) return;
       // En jeu, la répétition compte aussi : une touche tenue reprend après une perte de focus sans être réappuyée.

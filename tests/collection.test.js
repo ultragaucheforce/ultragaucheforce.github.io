@@ -3,9 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadContent } from '../tools/content.mjs';
-import { SHELVES, TUTORIAL, allCards, cardId, cardName, citationOfWord, hintLine, levelOrder, signNote, trait, facts, whereToFind, wonGroups } from '../src/client/collection.js';
+import { SHELVES, TUTORIAL, allCards, cardId, cardName, citationOfWord, hintLine, levelOrder, signNote, facts, whereToFind, wonGroups } from '../src/client/collection.js';
 import { cryInQuote } from '../src/client/herocard.js';
-import { readTime } from '../src/client/ui.js';
 import { RARITIES } from '../src/content/rarities.js';
 
 const { bundle } = loadContent();
@@ -122,37 +121,10 @@ test('la note d’une pancarte débloquée dit son texte en entier, sans « … 
   }
 });
 
-test('collection : la note d’une rencontre dit ce que fait l’ennemi ou la recrue, en deux traits au plus', () => {
-  const note = (kind, id) => {
-    const item = bundle[kind][id];
-    const what = trait(kind, item);
-    return `Débloqué : ${cardName(item)}${what ? ` · ${what}` : ''}`;
-  };
-  assert.equal(note('ennemis', 'lance-pleurs'), 'Débloqué : Lance-pleurs · lacrymogènes');
-  assert.equal(note('ennemis', 'robot-bouclier'), 'Débloqué : Robot-bouclier · bouclier · charge le cortège');
-  // Les médias ne frappent pas : ils filment, et la panique monte.
-  assert.equal(note('ennemis', 'drone'), 'Débloqué : Drone de PANIQUE TV · fait monter la panique · vole');
-  assert.equal(note('ennemis', 'duplex-panique-tv'), 'Débloqué : Duplex de PANIQUE TV · fait monter la panique');
-  assert.equal(note('ennemis', 'fnews'), 'Débloqué : Plateau de FNEWS · fait monter la panique');
-  // Une ligne : ce que le joueur fait, avec les mots des panneaux (« Tracts et manif : le barrage cède »).
-  assert.equal(note('ennemis', 'barrage'), 'Débloqué : Barrage · cède aux tracts et à la manif');
-  assert.equal(note('ennemis', 'gros-blinde'), 'Débloqué : Gros blindé · cède aux tracts et à la manif · lacrymogènes');
-  assert.equal(note('ennemis', 'quad'), 'Débloqué : Tondeuses · fonce');
-  assert.equal(note('recrues', 'ag'), 'Débloqué : AG · manif × 2');
-  assert.equal(note('ennemis', 'helicoptere'), 'Débloqué : Bourdon · fait monter la panique · vole', 'son projecteur fait monter la panique');
-  assert.equal(note('recrues', 'medic'), 'Débloqué : Street medic · soigne le héros');
-  // Sa carte dit la même chose, et le monde qu'elle amène.
+test('collection : la carte d’une recrue dit ce qu’elle fait, et le monde qu’elle amène', () => {
   assert.deepEqual(facts('recrues', bundle.recrues.medic), ['Soigne le héros · + 5 dans la manif']);
   assert.deepEqual(facts('recrues', bundle.recrues.ag), ['Manif × 2']);
   assert.deepEqual(facts('recrues', bundle.recrues.cheminot), ['+ 30 dans la manif']);
-  assert.equal(note('recrues', 'cheminot'), 'Débloqué : Cheminot · + 30 dans la manif');
-  assert.equal(trait('heros', Object.values(bundle.heros)[0]), '', 'un héros a son carton, pas de trait');
-  for (const kind of ['ennemis', 'recrues']) {
-    for (const id of Object.keys(bundle[kind])) {
-      assert.ok(trait(kind, bundle[kind][id]).split(' · ').length <= 2, id);
-      assert.ok(readTime(note(kind, id)) < 6, `${id} : ${note(kind, id)}`);
-    }
-  }
 });
 
 test('carton héros : un cri qui est la citation, ou qui y est pris, à la casse près, n’est pas écrit deux fois', () => {
@@ -169,15 +141,18 @@ test('carton héros : un cri qui est la citation, ou qui y est pris, à la casse
   assert.equal(cryInQuote(bundle, sale), false, 'Sale gosse : « VIVEMENT 2027 ! » contre « Vivement 2027, … » : la citation reste écrite');
 });
 
-test('fin de niveau : les pancartes d’abord, chaque groupe annoncé avec son nombre', () => {
+test('fin de niveau : les pancartes dans la rangée, avec leur nombre ; tout le reste compté pour la Collection', () => {
   const key = (c) => `${c.kind}:${cardId(c.item)}`;
   const signs = cards.filter((c) => c.kind === 'pancartes').slice(0, 7);
   const others = cards.filter((c) => c.kind !== 'pancartes').slice(0, 22);
-  const groups = wonGroups(bundle, [...others, ...signs].map(key));
-  assert.deepEqual(groups.map((g) => g.label), ['7 pancartes débloquées', 'Aussi débloqué : 22']);
-  assert.deepEqual(groups[0].cards.map(key), signs.map(key));
-  assert.deepEqual(groups[1].cards.map(key), others.map(key), 'le reste garde l’ordre des rayons');
-  assert.deepEqual(wonGroups(bundle, [key(signs[0])]).map((g) => g.label), ['1 pancarte débloquée'], 'sans autre carte, pas de seconde étiquette');
-  assert.deepEqual(wonGroups(bundle, others.slice(0, 3).map(key)).map((g) => g.label), ['3 cartes débloquées'], 'sans pancarte, pas de « Aussi »');
-  assert.deepEqual(wonGroups(bundle, [key(others[0])]).map((g) => g.label), ['1 carte débloquée']);
+  const won = wonGroups(bundle, [...others, ...signs].map(key));
+  assert.equal(won.label, '7 pancartes débloquées');
+  assert.equal(won.more, '+ 22 dans la Collection');
+  assert.deepEqual(won.signs.map(key), signs.map(key));
+  assert.deepEqual(won.rest.map(key), others.map(key), 'rien n’est perdu : le reste garde l’ordre des rayons');
+  assert.equal(won.shelf, others[0].shelf, 'le bouton ouvre le rayon de la première d’entre elles');
+  const one = wonGroups(bundle, [key(signs[0])]);
+  assert.deepEqual([one.label, one.more], ['1 pancarte débloquée', null], 'sans autre carte, pas de bouton');
+  const none = wonGroups(bundle, others.slice(0, 3).map(key));
+  assert.deepEqual([none.label, none.more, none.signs.length], [null, '+ 3 dans la Collection', 0], 'sans pancarte, le bouton seul');
 });

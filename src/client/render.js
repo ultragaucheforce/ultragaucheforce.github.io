@@ -8,6 +8,7 @@ import { withKeys } from './input.js';
 import { dodge } from './consigne.js';
 import { KETTLE_FLOOR } from '../sim/enemy.js';
 import { wordBox } from '../sim/projectile.js';
+import { FEEL } from '../sim/hero.js';
 
 const TILE = 16;
 /** Le panneau du tuto, mis en avant : corps du texte et largeur en pixels du jeu, durée de son entrée en secondes. */
@@ -63,6 +64,9 @@ const GROUP = { x: 40, y: 24 }; // des unités identiques aussi proches font un 
 const SAFE_TOP = 100; // pixels CSS en haut de l'écran laissés au HUD, au moins (bandeau au pouce, barre de vie du boss) ; plus s'il descend plus bas
 const DOWN_SHAKE = 2; // la secousse d'une unité hors service : moins que la plus petite explosion (`min(9, r / 5)`)
 const FOLLOW = { x: 9 / 60, y: 7 / 60 }; // part du chemin vers le héros que la caméra fait à chaque pas de simulation
+const REST_BAND = 0.35; // en l'air, la caméra garde la hauteur du dernier appui tant que les pieds restent dans cette part de la vue
+const FALL = { from: 200, look: 0.25 }; // en chute (px/s), la vue descend jusqu'à cette part de sa hauteur, à pleine vitesse
+const SHIFT_STEP = 6; // ce décalage de la cible (dernier appui, chute) change de 6 px par pas au plus : la vue ne part ni ne s'arrête d'un coup
 const KETTLE_SIZE = 10; // le décompte de la nasse, en pixels du jeu : il se lit de loin
 const KETTLE_LAST = 5; // les dernières secondes du décompte passent à l'or
 const overlaps = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
@@ -194,6 +198,8 @@ export class Renderer {
     this.shake = 0;
     this.chant = null;
     this.sign = { text: '', t: 0 };
+    this.rest = null; // le dernier appui : celui d'avant ne vaut plus
+    this.shift = 0;
     const t = this.target(game);
     this.cam.x = t.x;
     this.cam.y = t.y;
@@ -209,8 +215,31 @@ export class Renderer {
     const maxY = world.h * TILE - this.viewH;
     const x = hero.x + Math.round(hero.w / 2 - this.viewW / 2) + hero.facing * 28;
     // Quand le héros vise en haut ou en bas, la vue se décale du même côté : on voit où l'on creuse.
-    const y = hero.y + hero.h - Math.round(this.viewH * this.anchor) + Math.round((hero.aim || 0) * this.viewH * 0.22);
+    const y = this.footing(hero) - Math.round(this.viewH * this.anchor) + Math.round((hero.aim || 0) * this.viewH * 0.22);
     return { x: Math.min(maxX, Math.max(0, x)), y: maxY < 0 ? maxY : Math.min(maxY, Math.max(0, y)) };
+  }
+
+  /** La hauteur des pieds que la caméra vise : les pieds, plus le décalage tenu par `settle` (entier une fois posé). */
+  footing(hero) {
+    return hero.y + hero.h + (this.shift || 0);
+  }
+
+  /**
+   * Le décalage vertical de la cible, une fois par pas. Au sol, ou accroché à un mur (une grimpe monte avec la vue),
+   * aucun. En l'air, la cible garde le dernier appui tant que les pieds restent dans une bande de REST_BAND × la hauteur
+   * de vue au-dessus : un saut ne fait plus monter toute l'image ; plus haut, elle suit les pieds depuis le haut de la
+   * bande. Plus bas que le dernier appui et en chute rapide, elle descend vers FALL.look × la hauteur de vue, au prorata de
+   * la vitesse. Le décalage ne change jamais de plus de SHIFT_STEP pixels par pas : la vue ne part ni ne s'arrête d'un
+   * coup (au départ d'un rebord, à l'atterrissage, sur un mur attrapé ou un rebord atteint).
+   */
+  settle(hero) {
+    const feet = hero.y + hero.h;
+    if (hero.onGround || hero.onWall || this.rest == null) this.rest = feet;
+    const want = feet > this.rest
+      ? (hero.vy > FALL.from ? Math.round(this.viewH * FALL.look * Math.min(1, hero.vy / FEEL.maxFall)) : 0)
+      : Math.min(this.rest - feet, Math.round(this.viewH * REST_BAND));
+    const shift = this.shift || 0;
+    this.shift = shift + Math.max(-SHIFT_STEP, Math.min(SHIFT_STEP, want - shift));
   }
 
   // ---------------------------------------------------------------- effets (hors simulation)
@@ -274,6 +303,7 @@ export class Renderer {
         this.burst(e.x + TILE / 2, e.y, '#f6c21c', 10, 70);
       } else if (e.type === 'respawn') {
         this.hurt = null;
+        this.rest = null; // reposé au point de reprise sans `snap` : le dernier appui d'avant la chute ne vaut plus
       } else if (e.type === 'hurt') {
         // Le héros touché : par quoi au-dessus de lui, ce qu'il lui reste, un liseré rouge, des éclats du côté du coup.
         this.hurt = { t: 1.2, hp: e.hp, max: e.max, dir: e.kind === 'gaz' ? 0 : e.dir };
@@ -392,6 +422,7 @@ export class Renderer {
    * qui joue deux pas ou aucun) : le héros et le cortège qu'elle suit ne tremblent pas à l'écran.
    */
   follow(game) {
+    this.settle(game.hero);
     const goal = this.target(game);
     this.cam.x += (goal.x - this.cam.x) * FOLLOW.x;
     this.cam.y += (goal.y - this.cam.y) * FOLLOW.y;

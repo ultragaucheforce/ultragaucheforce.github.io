@@ -229,7 +229,7 @@ Modèles : [`barrage`](../content/ennemis/barrage.txt), [`gros-blinde`](../conte
 | `charge.pause` | secondes avant la charge suivante | 0,5 à 8 | 2,5 |
 | `charge.disperse` | pour cent de la manif dispersés quand la ruée traverse le cortège | 0 à 30 | 5 |
 
-Les sommations ne sont dites qu'une fois. Les charges suivantes s'annoncent par leur élan de 0,5 s : l'unité recule et clignote. Modèle : [`robot-bouclier`](../content/ennemis/robot-bouclier.txt).
+Les sommations ne sont dites qu'une fois. Les charges suivantes s'annoncent par leur élan de 0,5 s : l'unité recule, un « ! » rouge au-dessus d'elle. Modèle : [`robot-bouclier`](../content/ennemis/robot-bouclier.txt).
 
 ### Un projecteur : `reaction: projecteur`
 
@@ -267,7 +267,7 @@ Le modèle : [`content/boss/arnault.txt`](../content/boss/arnault.txt). À zéro
 
 Jusqu'à cinq phases (`phase.1` à `phase.5`). Les dessins `repos` et `portrait` sont obligatoires.
 
-Chaque attaque s'annonce 0,4 s avant de partir (`TELL`, dans `src/sim/boss.js`), sans rien changer au rythme : avant une charge, le boss recule et clignote ; avant une salve, une pluie ou une invocation, un « ! » rouge grossit devant lui. Si `rythme` est plus court que 0,8 s, le préavis dure la moitié du rythme. Rien à régler dans la fiche.
+Chaque attaque s'annonce 0,4 s avant de partir (`TELL`, dans `src/sim/boss.js`), sans rien changer au rythme : un « ! » rouge grossit, au-dessus de sa tête avant une charge (il recule aussi de 2 pixels), devant lui avant une salve, une pluie ou une invocation. Le blanc reste réservé aux coups qu'il reçoit. Si `rythme` est plus court que 0,8 s, le préavis dure la moitié du rythme. Rien à régler dans la fiche.
 
 Pour l'asseoir sur sa fortune, le niveau pose le `Y` au sommet d'un tas de tuiles `L` (liasses). Si on creuse le tas, il tombe avec.
 

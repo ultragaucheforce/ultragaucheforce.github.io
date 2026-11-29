@@ -324,6 +324,9 @@ export function freshJump(sources, memo) {
   return fresh;
 }
 
+/** Un saut tapé puis relâché avant d'être lu reste tenu autant de pas (3 pas de 1/60 s : un appui de 50 ms). */
+const TAP_STEPS = 3;
+
 export class Input {
   /** @param {HTMLElement} pad  la surface tactile : elle couvre tout l'écran de jeu */
   constructor(pad) {
@@ -341,6 +344,10 @@ export class Input {
     this.held = new Set(); // boutons de manette tenus en quittant un menu : ils ne comptent en jeu qu'une fois relâchés
     this.climb = {}; // au pouce, le mur que le héros grimpe (voir `climbAssist`)
     this.jumps = {}; // ce qui tenait le saut au pas d'avant (voir `freshJump`)
+    // Les appuis faits en jeu depuis la dernière lecture (`actions`), même déjà relâchés : un appui bref fait entre
+    // deux images longues, ou pendant un arrêt sur image, n'est jamais perdu. `hold` : les pas où le saut reste tenu.
+    this.taps = { jump: false, special: false, hold: 0 };
+    this.padWas = {}; // la manette à sa dernière lecture : ses nouveaux appuis sont notés (voir `gamepad`)
     // L'appareil dont on montre les touches : le dernier qui a servi.
     this.device = document.body.classList.contains('tactile') ? 'pouce' : 'clavier';
 
@@ -363,6 +370,7 @@ export class Input {
       if (!this.active || this.menuKeys.has(e.code)) return;
       // En jeu, la répétition compte aussi : une touche tenue reprend après une perte de focus sans être réappuyée.
       this.keys[e.code] = action;
+      if (!e.repeat) this.tap(action);
       e.preventDefault();
     });
     addEventListener('keyup', (e) => {
@@ -401,9 +409,11 @@ export class Input {
       }
       track(e);
     });
-    pad.addEventListener('pointermove', (e) => this.pointers.has(e.pointerId) && track(e));
-    pad.addEventListener('pointerup', drop);
-    pad.addEventListener('pointercancel', drop);
+    // Un doigt posé se suit sur la fenêtre : sous un carton ou en pause, la surface tactile est cachée, mais le doigt
+    // tenu doit compter dès la reprise, et celui qu'on lève entre-temps ne pas rester appuyé.
+    addEventListener('pointermove', (e) => this.pointers.has(e.pointerId) && track(e));
+    addEventListener('pointerup', (e) => this.pointers.has(e.pointerId) && drop(e));
+    addEventListener('pointercancel', (e) => this.pointers.has(e.pointerId) && drop(e));
     pad.addEventListener('contextmenu', (e) => e.preventDefault());
     // iOS : pas de zoom au pincement ni au double toucher pendant le jeu.
     document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -428,9 +438,13 @@ export class Input {
   refreshTouch() {
     const { view } = this;
     const points = [...this.pointers.values()];
+    const was = { button: this.button, lever: this.lever, special: this.touch.special };
     this.touch = touchActions(points, view);
     this.button = Boolean(touchActions(points.filter((p) => !p.stick), view).jump); // SAUT, sous le pouce droit
     this.lever = Boolean(touchActions(points.filter((p) => p.stick), view).jump); // le manche poussé en haut
+    // Un doigt qui entre sur SAUT ou SPÉ, ou pousse le manche en haut : un appui, noté pour le prochain pas.
+    if ((this.button && !was.button) || (this.lever && !was.lever)) this.tap('jump');
+    if (this.touch.special && !was.special) this.tap('special');
     for (const mark of this.marks) mark.classList.toggle('appuye', Boolean(this.touch[mark.dataset.action]));
     // La flèche de TIR s'allume quand le tir part vraiment en haut : sans avancer (la règle de la simulation, partout).
     const { fire, up, left, right, down } = this.touch;
@@ -450,16 +464,25 @@ export class Input {
 
   /**
    * Tout est relâché : la page a perdu la main (autre fenêtre, onglet caché), les touches levées ailleurs ne nous
-   * parviendront pas. Avec `keys` faux, seuls les doigts sont relâchés : les touches tenues restent, et leur
-   * relâchement nous parvient toujours (`keyup`). Un changement d'écran garde ainsi les flèches qu'on tient.
+   * parviendront pas. Avec `keys` faux, rien de ce qu'on tient n'est relâché : touches et doigts restent, et leur
+   * relâchement nous parvient toujours (`keyup`, `pointerup` sur la fenêtre). Un changement d'écran garde ainsi les
+   * flèches et les pouces qu'on tient.
    */
   release(keys = true) {
     if (keys) {
       this.keys = {};
       this.menuKeys.clear();
+      this.pointers.clear();
     }
-    this.pointers.clear();
     this.refreshTouch();
+    // Un appui noté appartient au pas qui suit : un changement d'écran l'oublie, il ne part pas à la reprise.
+    this.taps = { jump: false, special: false, hold: 0 };
+  }
+
+  /** Note un appui fait en pleine partie (`jump`, `special`, ou les actions d'une touche : `jump up`). */
+  tap(actions) {
+    if (!this.active) return; // un appui fait dans un menu ou sous un carton ne part jamais en jeu
+    for (const a of actions.split(' ')) if (a === 'jump' || a === 'special') this.taps[a] = true;
   }
 
   /** Note l'appareil qui vient de servir ; s'il change, les touches affichées changent avec lui. */
@@ -499,11 +522,7 @@ export class Input {
     const b = (i) => raw(i) && !this.held.has(i);
     // Ce qui est tenu en jouant ne compte pas comme un appui dans le menu qui s'ouvre (A, B tenus en mettant en pause).
     this.padMenu = this.menuButtons(pad);
-    if (b(9)) {
-      if (!this.padPause) this.onPause();
-      this.padPause = true;
-    } else this.padPause = false;
-    return {
+    const state = {
       left: b(14) || pad.axes[0] < -0.4,
       right: b(15) || pad.axes[0] > 0.4,
       up: b(12) || pad.axes[1] < -0.6,
@@ -512,6 +531,23 @@ export class Input {
       fire: b(2) || b(7) || b(5),
       special: b(1) || b(6) || b(4),
     };
+    // Un bouton qui vient de s'enfoncer est un appui, noté pour le prochain pas même s'il est relâché d'ici là.
+    if (state.jump && !this.padWas.jump) this.tap('jump');
+    if (state.special && !this.padWas.special) this.tap('special');
+    this.padWas = state;
+    if (b(9)) {
+      if (!this.padPause) this.onPause();
+      this.padPause = true;
+    } else this.padPause = false;
+    return state;
+  }
+
+  /**
+   * Lit la manette sans faire de pas, pendant un arrêt sur image : Start met en pause, et un appui sur A ou B est
+   * noté pour le pas qui suit l'arrêt.
+   */
+  poll() {
+    this.gamepad();
   }
 
   /** Manette hors partie : croix ou stick pour changer de bouton, A pour valider, B pour revenir, Start pour reprendre. */
@@ -522,6 +558,9 @@ export class Input {
     const was = this.padMenu || {};
     this.padMenu = now;
     this.padPause = now.start; // évite un second basculement au retour en partie
+    // … et ce qui reste enfoncé en y retournant n'est pas un nouvel appui (voir `gamepad`).
+    const raw = (i) => Boolean(pad.buttons[i]?.pressed);
+    this.padWas = { jump: raw(0), special: raw(1) || raw(6) || raw(4) };
     const pressed = (k) => now[k] && !was[k];
     if (pressed('start')) return this.onPause();
     // A et B servent aussi en jeu (saut, spéciale) : l'appui qui agit ici est retenu jusqu'à ce qu'on le relâche.
@@ -564,7 +603,18 @@ export class Input {
     if (pad.jump) sources.push('manette');
     if (this.lever) sources.push('manche');
     if (this.button) sources.push('SAUT');
-    out.jumpPressed = freshJump(sources, this.jumps) && out.jump;
+    const fresh = freshJump(sources, this.jumps);
+    // Les appuis notés depuis la dernière lecture. Un saut déjà relâché reste tenu trois pas : la hauteur d'un appui
+    // de 50 ms, pas un bond d'un seul pas. Encore tenu, il saute comme d'habitude.
+    const { taps } = this;
+    if (taps.jump && !sources.length) taps.hold = TAP_STEPS;
+    if (taps.hold > 0) {
+      out.jump = true;
+      taps.hold--;
+    }
+    out.jumpPressed = (fresh || taps.jump) && out.jump;
+    if (taps.special) out.special = true;
+    taps.jump = taps.special = false;
     return out;
   }
 }

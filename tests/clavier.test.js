@@ -128,3 +128,103 @@ test('Échap et P tenus ne basculent la pause qu’une fois', () => {
   assert.equal(backs, 1);
   assert.deepEqual(held(), []);
 });
+
+/** Les sauts des quatre prochaines lectures : [jump, jumpPressed] de chacune. */
+const jumps = () => Array.from({ length: 4 }, () => {
+  const a = input.actions();
+  return [a.jump, a.jumpPressed];
+});
+const tapped = [[true, true], [true, false], [true, false], [false, false]];
+const none = [[false, false], [false, false], [false, false], [false, false]];
+
+test('Espace enfoncée puis relâchée entre deux lectures : le saut part, tenu trois pas', () => {
+  screen('playing');
+  keys.down('Space');
+  keys.up('Space');
+  assert.deepEqual(jumps(), tapped);
+});
+
+test('K tapée entre deux lectures : la spéciale part une fois', () => {
+  keys.down('KeyK');
+  keys.up('KeyK');
+  assert.deepEqual([input.actions().special, input.actions().special], [true, false]);
+});
+
+test('Espace tapée en pause, ou sous un carton : pas de saut à la reprise', () => {
+  for (const mode of ['paused', 'card']) {
+    screen(mode);
+    keys.down('Space');
+    keys.up('Space');
+    screen('playing');
+    assert.deepEqual(jumps(), none, mode);
+  }
+});
+
+test('un saut tapé juste avant la pause ne part pas à la reprise', () => {
+  screen('playing');
+  keys.down('Space');
+  keys.up('Space');
+  screen('paused');
+  screen('playing');
+  assert.deepEqual(jumps(), none);
+});
+
+// La manette : une manette standard, lue par `navigator.getGamepads()`.
+const pad = { buttons: Array.from({ length: 17 }, () => ({ pressed: false })), axes: [0, 0, 0, 0] };
+Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => [pad] }, configurable: true });
+Object.assign(globalThis.document, { querySelector: () => null, querySelectorAll: () => [] });
+const press = (i, on) => (pad.buttons[i].pressed = on);
+
+test('manette : Start enfoncé puis relâché pendant un arrêt sur image ouvre la pause une fois', () => {
+  screen('playing');
+  let pauses = 0;
+  input.onPause = () => pauses++;
+  input.poll();
+  press(9, true);
+  input.poll();
+  input.poll();
+  press(9, false);
+  input.poll();
+  assert.equal(pauses, 1);
+});
+
+test('manette : A enfoncé puis relâché pendant un arrêt sur image : le saut part au pas suivant', () => {
+  screen('playing');
+  input.poll();
+  press(0, true);
+  input.poll();
+  press(0, false);
+  input.poll();
+  assert.deepEqual(jumps(), tapped);
+});
+
+test('manette : A ou B qui servent dans un menu ne partent pas en jeu', () => {
+  input.onPause = () => {};
+  for (const button of [0, 1]) {
+    screen('paused');
+    input.pollMenu();
+    press(button, true); // « Reprendre » (A), ou retour (B)
+    input.pollMenu();
+    screen('playing');
+    input.poll();
+    assert.deepEqual(jumps(), none, `bouton ${button} tenu à la reprise`);
+    assert.equal(input.actions().special, false, `bouton ${button} tenu à la reprise`);
+    press(button, false);
+    input.poll();
+    assert.deepEqual(jumps(), none, `bouton ${button} relâché`);
+    assert.equal(input.actions().special, false, `bouton ${button} relâché`);
+  }
+});
+
+test('manette : A tenu à travers la pause ne refait pas sauter à la reprise', () => {
+  screen('playing');
+  press(0, true);
+  assert.equal(input.actions().jump, true);
+  screen('paused');
+  input.pollMenu();
+  screen('playing');
+  const again = input.actions();
+  assert.deepEqual([again.jump, again.jumpPressed], [true, false], 'tenu, pas un nouvel appui');
+  press(0, false);
+  input.actions();
+});

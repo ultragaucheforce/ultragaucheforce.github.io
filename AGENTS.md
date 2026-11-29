@@ -49,7 +49,8 @@ Node 22. Aucune dépendance, aucune étape de build pour jouer.
 
 ## N'inventez jamais une source
 
-- Une entrée de `content/citations/`, `content/fiches/`, `content/pancartes/` ou `content/manchettes/` n'existe que si la page source a été ouverte **pendant cette session** et que les mots ou le nombre y figurent.
+- Une entrée de `content/citations/`, `content/fiches/` ou `content/manchettes/`, ou une pancarte tirée d'une page, n'existe que si la page source a été ouverte **pendant cette session** et que les mots ou le nombre y figurent.
+- Une pancarte ou un slogan que le contributeur a vu ou entendu lui-même : un lieu et une date suffisent (`TEXTE | vue à Paris, 22 nov. 2026`). Ses mots, tels qu'il les donne.
 - Ni citation de mémoire, ni adresse devinée, ni date approximative. Page inaccessible : pas d'entrée, et on le dit.
 - `verifie` est la date réelle de la relecture.
 - Ce que dit un personnage (`cri`, `replique`, `sommation`, `slogan`, `arme.mots`) reprend des mots réels : une citation, un slogan, un texte officiel déjà dans `content/`.

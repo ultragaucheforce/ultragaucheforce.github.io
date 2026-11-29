@@ -80,7 +80,7 @@ Les automates gardent les fortunes qu'on vient taxer : Robot-bouclier, Ramasseur
 
 ## Tout texte est une référence
 
-Ce que le jeu affiche a été dit, écrit, scandé ou diffusé : citations signées et datées, pancartes vues en manif, slogans, bandeaux de chaînes d'info, sommations du code de la sécurité intérieure. Chaque ligne porte où, quand et le lien.
+Ce que le jeu affiche a été dit, écrit, scandé ou diffusé : citations signées et datées, pancartes vues en manif, slogans, bandeaux de chaînes d'info, sommations du code de la sécurité intérieure. Chaque ligne porte où et quand ; le lien, pour une citation, un bandeau ou une pancarte relevée dans la presse.
 
 - **PANIQUE TV ne parodie plus, elle cite** : le réel suffit.
 - Restent écrits par nous : les noms des personnages, les panneaux d'aide, l'interface.

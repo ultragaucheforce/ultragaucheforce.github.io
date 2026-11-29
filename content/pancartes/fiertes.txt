@@ -1,5 +1,5 @@
 # Marches des fiertés : pancartes vues et slogans scandés, relevés dans la presse.
-# Une ligne = une pancarte : TEXTE | où et quand — source
+# Une ligne = une pancarte : TEXTE | où et quand — lien (vue de ses yeux : le lieu et le jour suffisent)
 SOUS LES PAILLETTES, LA RAGE ! | vue à Fougères, juin 2024 — https://www.ouest-france.fr/bretagne/fougeres-35300/a-fougeres-une-marche-des-fiertes-tres-politique-abe6edae-30a5-11ef-b43e-ba7f8cb7948b | rareté: rare
 QUEER UNIES CONTRE LE FASCISME | vue à Fougères, juin 2024 — https://www.ouest-france.fr/bretagne/fougeres-35300/a-fougeres-une-marche-des-fiertes-tres-politique-abe6edae-30a5-11ef-b43e-ba7f8cb7948b
 GAY OU PAGAIE, ON PEUT TOUS FAIRE DU KAYAK | vue à Vernon, mai 2025 — https://www.ici.fr/infos/societe/en-image-300-personnes-reunies-pour-l-unique-marche-des-fiertes-de-l-eure-7498891 | rareté: épique

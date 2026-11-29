@@ -5,11 +5,103 @@
 // l'image : un manifestant pour dix au début, quarante au plus.
 
 import { TILE } from './world.js';
-import { moveBox, overlap } from './physics.js';
-import { standDown, KETTLE_FLOOR } from './enemy.js';
+import { moveBox, overlap, hitsSolid } from './physics.js';
+import { standDown, sturdy, KETTLE_FLOOR } from './enemy.js';
 import { makeRng } from './rng.js';
 
 const MAX_CORTEGE = 40;
+
+/**
+ * Les paliers de la manif (Valentin, « Paliers visibles ») : à 100, 300 et 1 000 manifestants, les tracts passent
+ * un cran (`TIER_POWER`, le multiplicateur de `Game.power()` sous le premier palier, puis à chacun). Seul, le héros
+ * reste à ×1. La poussée contre les lignes (`ligne.poussee`) n'en dépend pas. Les valeurs gardent le taux de victoire
+ * du robot hésitant à 5 points près de l'ancienne force (`1 + log10(1 + manif) / 2`), niveau par niveau.
+ */
+export const MANIF_TIERS = Object.freeze([100, 300, 1000]);
+export const TIER_POWER = Object.freeze([1.5, 2.2, 2.4, 2.8]);
+/**
+ * Franchir un palier pour la première fois repousse les automates qui marchent autour du héros : un recul, pas des
+ * dégâts. `reach` et `height` : la zone, en pixels de part et d'autre du héros (une vue de téléphone fait 507 × 234) ;
+ * `distance` : le recul, en pixels. Il s'arrête au bord de sa plateforme et contre un mur : personne n'est poussé dans
+ * le vide. Seuls les automates à pied (`deplacement: marche`), au sol et réveillés, reculent : une unité fixe, un
+ * véhicule, une moto, ce qui vole, une ligne qui tient et le boss restent où ils sont.
+ */
+export const TIER_PUSH = Object.freeze({ reach: 16 * TILE, height: 8 * TILE, distance: 32 });
+/** `kick` s'amortit de 15 % par pas (`enemy.js`) : une vitesse de départ v parcourt v × DT / 0,15 pixels en tout. */
+const KICK_PER_PIXEL = 0.15 * 60;
+
+/** Le multiplicateur d'un palier (0 à 3). */
+export const tierPower = (tier) => TIER_POWER[Math.max(0, Math.min(TIER_POWER.length - 1, tier))];
+
+/** Le palier d'une manif de `crowd` personnes : combien de seuils de `MANIF_TIERS` elle atteint. */
+export const tierOf = (crowd) => MANIF_TIERS.filter((n) => crowd >= n).length;
+
+/**
+ * Ce qui dit qu'une ligne de `content/pancartes/` est un slogan oral : son crédit commence par l'un de ces mots
+ * (« scandé à Lyon… », « chanté place de la République… », « repris en boucle… », « lancé au mégaphone… », « slogan des
+ * cortèges lycéens… »). Une pancarte, elle, est « vue ». La manif scande l'un de ces slogans en passant un palier.
+ */
+export const CHANT_CREDITS = Object.freeze(['scandé', 'chanté', 'repris', 'lancé', 'slogan']);
+
+/** Le crédit d'une ligne la dit-il criée, chantée ou scandée ? (voir `CHANT_CREDITS`) */
+export const isChant = (credit = '') => {
+  const first = credit.normalize().trim().split(/\s/)[0].toLowerCase();
+  return CHANT_CREDITS.includes(first);
+};
+
+/** Les slogans que la manif peut scander en passant un palier. */
+export const chants = (bundle) => (bundle.pancartes || []).filter((p) => isChant(p.credit));
+
+/**
+ * Après chaque changement de la manif : le palier suit le nombre. Le premier passage d'un palier dans la partie est
+ * un moment (un slogan scandé, tiré par `game.rng`, et les automates autour repoussés) ; repasser un palier déjà
+ * atteint, ou redescendre, ne change que le palier.
+ */
+export function updateTier(game) {
+  const tier = tierOf(game.crowd);
+  if (tier === game.tier) return;
+  const up = tier > game.tier;
+  game.tier = tier;
+  const { hero } = game;
+  const x = hero.x + hero.w / 2;
+  if (!up || tier <= game.tierBest) {
+    game.emit('tier', { level: tier, up, first: false, x, y: hero.y });
+    return;
+  }
+  game.tierBest = tier;
+  const pool = chants(game.bundle);
+  const chant = pool.length ? game.rng.pick(pool) : null;
+  game.emit('tier', { level: tier, up, first: true, text: chant?.texte, credit: chant?.credit, x, y: hero.y });
+  pushBack(game, x, hero.y + hero.h / 2);
+}
+
+/** Les automates à pied autour du héros reculent, chacun du côté où il est, sans quitter sa plateforme. */
+function pushBack(game, x, y) {
+  for (const e of game.enemies) {
+    if (e.state === 'done' || e.state === 'sleep' || e.def.deplacement !== 'marche' || sturdy(e) || !e.onGround || e.rope) continue;
+    const dx = e.x + e.w / 2 - x;
+    if (Math.abs(dx) > TIER_PUSH.reach || Math.abs(e.y + e.h / 2 - y) > TIER_PUSH.height) continue;
+    const dir = Math.sign(dx || 1);
+    e.kick = dir * room(game.world, e, dir, TIER_PUSH.distance) * KICK_PER_PIXEL;
+  }
+}
+
+/**
+ * Jusqu'où une unité au sol peut reculer du côté `dir`, `most` pixels au plus : tant qu'elle a du sol sous toute sa
+ * largeur et pas de mur devant elle.
+ */
+function room(world, e, dir, most) {
+  const feet = e.y + e.h + 0.5;
+  const ground = (x) => hitsSolid(world, x, feet, 1, 0.5);
+  let d = 0;
+  while (d < most) {
+    const x = e.x + dir * (d + 1);
+    if (!ground(x) || !ground(x + e.w - 1) || hitsSolid(world, x, e.y, e.w, e.h)) break;
+    d++;
+  }
+  return d;
+}
+
 /** Les deux drapeaux qui ouvrent toujours la manif, dans cet ordre. */
 const LEADING_FLAGS = ['tricolore', 'lfi'];
 

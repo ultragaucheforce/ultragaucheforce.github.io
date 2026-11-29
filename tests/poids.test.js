@@ -13,6 +13,8 @@ test("l'arrêt sur image : 50 ms à la panne, 80 ms quand la ligne cède, 150 ms
   assert.equal(holdAfter([{ type: 'down' }], 0, false), 0.05);
   assert.equal(holdAfter([{ type: 'overrun' }], 0, false), 0.08);
   assert.equal(holdAfter([{ type: 'boss', state: 'defeated' }], 0, false), 0.15);
+  assert.equal(holdAfter([{ type: 'tier', first: true }], 0, false), 0.12, 'la manif passe un palier pour la première fois');
+  assert.equal(holdAfter([{ type: 'tier', first: false }], 0, false), 0, 'un palier déjà atteint ne fige rien');
   assert.equal(holdAfter([{ type: 'boss', state: 'phase' }, { type: 'sfx' }, { type: 'debris', n: 6 }], 0, false), 0);
 });
 

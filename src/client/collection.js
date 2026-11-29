@@ -301,16 +301,6 @@ function recruitTrait(item) {
   return `+ ${item.apport} dans la manif`;
 }
 
-/**
- * Ce que fait un ennemi ou une recrue, pour la note de sa première rencontre (« Débloqué : AG · manif × 2 ») ;
- * '' pour les autres cartes, ou un ennemi sans trait. Les mêmes faits que sur sa carte, deux au plus pour un ennemi.
- */
-export function trait(kind, item) {
-  if (kind === 'ennemis') return enemyTraits(item).slice(0, 2).join(' · ');
-  if (kind === 'recrues') return recruitTrait(item);
-  return '';
-}
-
 /** Les lignes de chiffres et de traits sous une carte de la Collection. */
 export function facts(kind, item) {
   if (kind === 'heros') {
@@ -462,47 +452,68 @@ export function rarityCounts(bundle, save, shelf) {
 }
 
 /**
- * Ce qui a été débloqué pendant un niveau, en deux groupes : les pancartes d'abord, puis le reste dans l'ordre des
- * rayons. Chaque groupe a son étiquette, qui dit combien il compte ; un groupe vide n'en a pas. Sans pancarte, le
- * reste n'est pas « aussi » débloqué : « 3 cartes débloquées ».
+ * Ce qui a été débloqué pendant un niveau : les pancartes, chacune levée dans la rangée, et le reste dans l'ordre des
+ * rayons, qui se retrouve dans la Collection. `label` dit combien de pancartes ; `more`, combien d'autres cartes
+ * attendent dans la Collection ; `shelf`, le rayon de la première d'entre elles.
  * @param {string[]} keys  clés de sauvegarde, « rayon:identifiant »
- * @returns {{ label: string, cards: object[] }[]}
+ * @returns {{ signs: object[], rest: object[], label: string | null, more: string | null, shelf: string | null }}
  */
 export function wonGroups(bundle, keys) {
   const cards = cardsByKeys(bundle, keys);
   const signs = cards.filter((c) => c.kind === 'pancartes');
   const rest = cards.filter((c) => c.kind !== 'pancartes');
-  return [
-    signs.length && { label: signs.length > 1 ? `${signs.length} pancartes débloquées` : '1 pancarte débloquée', cards: signs },
-    rest.length && {
-      label: signs.length ? `Aussi débloqué : ${rest.length}` : rest.length > 1 ? `${rest.length} cartes débloquées` : '1 carte débloquée',
-      cards: rest,
-    },
-  ].filter(Boolean);
+  return {
+    signs,
+    rest,
+    label: signs.length ? (signs.length > 1 ? `${signs.length} pancartes débloquées` : '1 pancarte débloquée') : null,
+    more: rest.length ? `+ ${rest.length} dans la Collection` : null,
+    shelf: rest[0]?.shelf ?? null,
+  };
 }
 
 /**
- * Ce qui a été débloqué pendant un niveau, en rangée : elles se retournent une à une. La rangée défile de côté ;
- * un fondu au bord dit qu'il en reste.
+ * Une pancarte débloquée, telle que le cortège la lève : un carton clair écrit en noir, sur un manche. Le texte entier,
+ * jamais coupé ; dessous, où et quand on l'a vue. La rareté se lit à ses étoiles. On la touche : elle s'ouvre en grand.
+ */
+export function raisedSign(card, onOpen) {
+  const { item } = card;
+  const [where] = item.credit.split(' — ');
+  const rarity = rarityName(item);
+  return h('button', {
+    type: 'button', className: `pancarte-levee pancartes rarete-${item.rarete}`, onclick: onOpen,
+    title: `Pancarte ${rarity} débloquée`,
+  },
+  h('span', { className: 'carton-pancarte' },
+    h('span', { className: 'texte' }, item.texte),
+    item.rarete > 0 && h('b', { className: 'etoiles' }, '★'.repeat(item.rarete))),
+  h('span', { className: 'manche' }),
+  where && h('span', { className: 'lieu' }, where));
+}
+
+/**
+ * Ce qui a été débloqué pendant un niveau : les pancartes levées, en rangée, l'une après l'autre ; la rangée défile de
+ * côté, un fondu au bord dit qu'il en reste. Tout le reste tient en un bouton, « + 62 dans la Collection », qui ouvre
+ * la Collection (`openShelf(rayon)`).
  * @param {string[]} keys  clés de sauvegarde, « rayon:identifiant »
  */
-export function wonCards(bundle, keys) {
-  let i = 0;
-  const row = h('div', { className: 'debloquees' }, wonGroups(bundle, keys).map(({ label, cards }) => [
-    h('span', { className: 'groupe' }, label),
-    cards.map((c) => {
-      const mini = miniCard(bundle, c, { onOpen: () => openCard(bundle, c) });
-      mini.style.animationDelay = `${Math.min(i++, 30) * 70}ms`;
-      return mini;
-    }),
-  ]));
+export function wonCards(bundle, keys, openShelf = null) {
+  const { signs, label, more, shelf } = wonGroups(bundle, keys);
+  const row = h('div', { className: 'debloquees' }, signs.map((c, i) => {
+    const sign = raisedSign(c, () => openCard(bundle, c));
+    sign.style.animationDelay = `${Math.min(i, 30) * 70}ms`;
+    return sign;
+  }));
+  const head = h('div', { className: 'entete-debloquees' },
+    label && h('span', { className: 'groupe' }, label),
+    more && h('button', { type: 'button', className: 'discret plus-collection', onclick: () => openShelf?.(shelf) }, more));
+  if (!signs.length) return head;
   const edges = () => {
     row.classList.toggle('avant', row.scrollLeft > 1);
     row.classList.toggle('apres', row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
   };
   row.addEventListener('scroll', edges, { passive: true });
   if (typeof ResizeObserver === 'function') new ResizeObserver(edges).observe(row); // à l'affichage, puis à chaque taille
-  return row;
+  return h('div', { className: 'bloc-debloquees' }, head, row);
 }
 
 /** Combien de cartes trouvées, sur combien ? `save` nul : tout compte comme trouvé (Galerie). */

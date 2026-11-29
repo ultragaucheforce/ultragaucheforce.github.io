@@ -32,6 +32,10 @@ const WARNS = new Set(['tire', 'fonce', 'charge', 'projecteur']); // les réacti
 const BLOOM = 0.3; // secondes pour que la fleur d'une unité hors service pousse
 const MAX_FLOATERS = 4; // textes flottants à l'écran en même temps, au plus : le plus ancien s'efface
 const FADE = 0.25; // secondes pour qu'un texte flottant évincé s'efface
+const CHANT_TIME = 2.4; // secondes à l'écran du slogan scandé au passage d'un palier
+const CHANT_SIZE = 11; // sa taille, en pixels du jeu
+const TIER_GLOW = [null, '#f4f4f4', '#ffe08a', '#f6c21c']; // la traînée des tracts à chaque palier de la manif
+const TIER_SHAKE = 7; // la secousse du passage d'un palier
 const MIN_TEXT = 11; // taille d'un texte du monde à l'écran, en pixels CSS, au moins : lisible sur téléphone
 const SIGN_UP = 1; // une pancarte levée le reste au moins une seconde…
 const SIGN_DOWN = 0.5; // … et une pancarte baissée attend une demi-seconde avant de se relever
@@ -77,6 +81,26 @@ const isWalkingAutomaton = (def) => def.camp === 'automates' && def.deplacement 
 // Valentin, 16 novembre 2026 : « Le gain d'abord : les gains, « +1 », « ON REPART D'ICI » et les noms de spéciale passent
 // toujours : la pancarte qu'ils touchent se baisse un instant. Les slogans, eux, laissent la pancarte levée. »
 const leads = (f) => Boolean(f.gain || f.lead);
+
+/**
+ * Deux mots de notre camp, du même tireur, qui se recouvrent à l'écran (le héros court derrière ses
+ * « DÉSOBÉISSONS ! ») : l'ancien s'efface derrière le plus récent, au lieu de donner « DÉSOBÉISSONS !S ! ». Le dessin
+ * seulement : les projectiles et leurs boîtes ne changent pas. Un mot d'en face (`team: 'ordre'`) blesse par sa tête :
+ * il s'écrit toujours. Les mots tirés à la verticale ne sont pas concernés.
+ * @param {(p: object) => number} width  la largeur du mot écrit, en pixels du jeu
+ * @returns {Set<object>} les mots à ne pas écrire à cette image
+ */
+export function buriedWords(projectiles, width) {
+  const words = projectiles.filter((p) => p.word && p.team !== 'ordre' && !p.text && p.owner && !p.dead && !p.upright);
+  const buried = new Set();
+  for (const old of words) {
+    const covered = words.some((p) => p !== old && p.owner === old.owner && p.age < old.age
+      && Math.abs(p.y - old.y) < (p.h + old.h) / 2 + 4
+      && Math.abs(p.x + p.w / 2 - (old.x + old.w / 2)) < (width(p) + width(old)) / 2);
+    if (covered) buried.add(old);
+  }
+  return buried;
+}
 
 export class Renderer {
   constructor(canvas, textCanvas, bundle) {
@@ -124,6 +148,8 @@ export class Renderer {
     this.watch = new WeakMap(); // état précédent de chaque unité, pour le « ! » quand elle repère le héros
     this.shake = 0;
     this.reduced = false;
+    this.chant = null; // { text, t } : le slogan que scande la manif en passant un palier, un seul à la fois (`absorb`)
+    this.tier = 0; // le palier de la manif à cette image : les tracts se dessinent plus forts (`projectile`)
     this.anchor = 0.62; // hauteur des pieds du héros à l'écran (0 = haut, 1 = bas) : on voit ce qu'il y a sous terre
     this.demo = false; // démo du menu : pas de panneaux par-dessus le titre
     this.device = 'clavier'; // l'appareil dont les panneaux disent les touches : clavier, manette ou pouce
@@ -167,6 +193,7 @@ export class Renderer {
     this.hurt = null;
     this.edge = 0;
     this.shake = 0;
+    this.chant = null;
     this.sign = { text: '', t: 0 };
     const t = this.target(game);
     this.cam.x = t.x;
@@ -200,6 +227,16 @@ export class Renderer {
         this.burst(e.x, e.y, '#566c86', 8, 30 + e.r);
         this.shake = Math.max(this.shake, Math.min(9, e.r / 5));
       } else if (e.type === 'shake') this.shake = Math.max(this.shake, e.force);
+      else if (e.type === 'tier' && e.first && !this.demo) {
+        // La manif passe un palier pour la première fois : elle scande un slogan, en grand, qui remplace le précédent.
+        // Rien dans la démo du menu ; en « Effets réduits », le texte seul.
+        if (e.text) this.chant = { text: e.text, t: CHANT_TIME };
+        if (!this.reduced) {
+          this.shake = Math.max(this.shake, TIER_SHAKE);
+          this.rings.push({ x: e.x, y: e.y + 8, t: 0.3, color: '#f6c21c' });
+          this.burst(e.x, e.y, '#f6c21c', 16, 120);
+        }
+      }
       else if (e.type === 'fire') {
         this.burst(e.x, e.y - 14, '#ef7d57', 12, 70);
         this.burst(e.x, e.y - 14, '#f6c21c', 8, 50);
@@ -319,6 +356,7 @@ export class Renderer {
   tick(dt) {
     this.clock += dt;
     this.shake = Math.max(0, this.shake - dt * 22);
+    if (this.chant && (this.chant.t -= dt) <= 0) this.chant = null;
     for (const p of this.particles) {
       p.t -= dt;
       p.vy += 420 * dt;
@@ -432,7 +470,9 @@ export class Renderer {
     this.combatMiddle(); // ceux qui quittent la manif ou la rejoignent
     if (game.boss) this.boss(game.boss);
     this.hero(game.hero);
-    for (const p of game.projectiles) this.projectile(p);
+    this.tier = game.tier || 0;
+    const buried = buriedWords(game.projectiles, (p) => p.word.length * this.fit(7.5) * 0.5);
+    for (const p of game.projectiles) this.projectile(p, buried.has(p));
     for (const c of game.clouds) this.cloud(c);
     for (const p of this.particles) {
       ctx.fillStyle = p.color;
@@ -456,6 +496,23 @@ export class Renderer {
       } else this.board(board.text, board.x, board.y, { alpha });
     }
     if (countdown) this.label(countdown.text, countdown.x, countdown.y, { size: KETTLE_SIZE, color: countdown.last ? '#f6c21c' : '#f4f4f4' });
+    if (this.chant && !this.demo) this.chantText(this.chant);
+  }
+
+  /**
+   * Le slogan scandé au passage d'un palier : en grand, centré, sous la bande du HUD, par-dessus tout le reste.
+   * Il entre en grossissant un peu (sauf en « Effets réduits ») et s'efface en fondu.
+   */
+  chantText(chant) {
+    const age = CHANT_TIME - chant.t;
+    const grow = this.reduced ? 1 : Math.min(1, 0.85 + age * 1.5);
+    const size = CHANT_SIZE * grow;
+    const width = this.viewW * 0.8 / (this.fit(size) / size);
+    const rows = this.textBox(chant.text, 0, 0, size, width).lines;
+    const lh = this.fit(size) * 1.1;
+    const top = Math.max(this.ceiling(), this.noteBox ? this.noteBox.y1 : 0) + 4; // sous le HUD et la note de déblocage
+    const y = Math.max(top + (rows - 1) * lh, this.viewH * 0.3);
+    this.label(chant.text, this.viewW / 2, y, { size, width, color: '#f6c21c', alpha: Math.min(1, chant.t / 0.4) });
   }
 
   /**
@@ -1583,9 +1640,11 @@ export class Renderer {
     this.ctx.globalAlpha = 1;
   }
 
-  projectile(p) {
+  /** @param {boolean} buried  un mot recouvert par le suivant du même tireur (`buriedWords`) : il ne s'écrit pas */
+  projectile(p, buried = false) {
     const x = p.x - this.cx;
     const y = p.y - this.cy;
+    if (p.word && buried) return;
     if (p.word && p.text) { // un mot d'en face : sa tête devant, ses lettres derrière (wordBox)
       const box = wordBox(p);
       this.label(p.word, box.x - this.cx + box.w / 2, y - 1, { size: 7.5, color: '#e43b44' });
@@ -1610,6 +1669,7 @@ export class Renderer {
       tctx.restore();
       return;
     }
+    if (p.team === 'luttes' && this.tier > 0) this.tractGlow(p, x, y);
     const rows = p.def?.sprites?.[p.image];
     if (rows && turn) {
       const img = sprite(rows, this.palette, false);
@@ -1626,6 +1686,30 @@ export class Renderer {
       this.ctx.fillStyle = p.team === 'ordre' ? '#e43b44' : '#f6c21c';
       this.ctx.fillRect(Math.round(x), Math.round(y), Math.max(2, p.w), Math.max(2, p.h));
     }
+  }
+
+  /**
+   * Plus la manif a passé de paliers, plus les tracts de notre camp se voient : une traînée derrière eux, plus longue
+   * à chaque cran, et un halo autour d'eux, plus large. Au rendu seulement : les dégâts, eux, sont `Game.power()`.
+   */
+  tractGlow(p, x, y) {
+    const { ctx } = this;
+    const t = this.tier;
+    const cx = x + p.w / 2;
+    const cy = y + p.h / 2;
+    const v = Math.hypot(p.vx || 0, p.vy || 0) || 1;
+    const [ux, uy] = [(p.vx || 0) / v, (p.vy || 0) / v];
+    ctx.fillStyle = TIER_GLOW[t] || TIER_GLOW.at(-1);
+    const steps = 3 * t;
+    for (let k = 1; k <= steps; k++) {
+      const r = Math.max(1, Math.round(1 + t - (k * t) / steps));
+      ctx.globalAlpha = 0.7 * (1 - k / (steps + 1));
+      ctx.fillRect(Math.round(cx - ux * k * 3 - r / 2), Math.round(cy - uy * k * 3 - r / 2), r, r);
+    }
+    const r = Math.max(p.w, p.h) + 2 * t;
+    ctx.globalAlpha = 0.2 + 0.1 * t;
+    ctx.fillRect(Math.round(cx - r / 2), Math.round(cy - r / 2), r, r);
+    ctx.globalAlpha = 1;
   }
 
   cloud(c) {

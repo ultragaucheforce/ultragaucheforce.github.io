@@ -22,6 +22,7 @@ LA PANCARTE D'UN ARTICLE | vue à Nantes, mars 2023 — https://adresse-de-l-art
 
 - En majuscules, mot pour mot.
 - « vue à … » pour une pancarte, « scandé à … » pour un slogan : la ville et la date.
+- Un crédit qui commence par « scandé », « chanté », « repris », « lancé » ou « slogan » dit un slogan crié : la manif le scande aussi, en grand, quand elle passe 100, 300 ou 1 000 manifestants (la liste : `CHANT_CREDITS`, `src/sim/manif.js`).
 - Lue dans un article, vue sur une image qui circule : ajoutez son adresse après « — ».
 
 Le cortège les brandit. Les banderoles et les tags du décor reprennent celles de 24 caractères au plus. Une recrue peut la reprendre : clé `slogan` de [sa fiche](ajouter-un-personnage.md#une-recrue).

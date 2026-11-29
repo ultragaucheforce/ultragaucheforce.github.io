@@ -13,9 +13,11 @@ import { KEY_NAMES, CONTROLS, brief, mentions } from './input.js';
 import { injuryReport } from './blesses.js';
 import { PANIC_STEPS } from '../sim/game.js';
 import { makeRng } from '../sim/rng.js';
+import { TILE } from '../sim/world.js';
 import { SIGN_LINGER } from './render.js';
 
 const MENTION = 'Satire citoyenne, libre et collaborative.';
+const TURN_HINT = 2.2; // secondes du téléphone qui tourne sur le premier menu tenu debout (style.css : `tourne`)
 
 /**
  * Les mentions légales (LCEN) : un éditeur particulier, identifié auprès de l'hébergeur, sans nom ici.
@@ -260,6 +262,20 @@ export class Screens {
         this.update && this.button('Mettre à jour', this.update)),
       isReadOnly(this.save) && h('p', { className: 'mention' }, 'Cette sauvegarde vient d’une version plus récente du jeu. Mets le jeu à jour. En attendant, rien n’est enregistré.'),
       h('p', { className: 'mention' }, MENTION, ' ', link(REPO, 'Open source.')));
+    this.turnPhone();
+  }
+
+  /**
+   * Tenu debout, le jeu pivote d'un quart de tour. À la première ouverture ainsi tenue, un téléphone qui tourne passe
+   * deux secondes sur le menu, sans un mot ; il ne revient pas ensuite (`save.tourne`).
+   */
+  turnPhone() {
+    if (this.save.tourne || !document.documentElement?.classList.contains('pivote')) return;
+    this.save.tourne = true;
+    storeSave(this.save);
+    const hint = h('div', { className: 'tourne-telephone', role: 'img', ariaLabel: 'Tourne ton téléphone' }, h('i'));
+    this.root.append(hint);
+    setTimeout(() => hint.remove(), TURN_HINT * 1000);
   }
 
   /** La prochaine étape ; tant que le tuto n'a été ni joué ni passé, le tuto, même avec une progression. */
@@ -600,14 +616,29 @@ export class Screens {
     }
   }
 
-  lost() {
-    this.show('liste etroit',
+  /**
+   * « Game over » : on repart du début du niveau. La barre du niveau montre jusqu'où on est allé, ses piquets de grève
+   * (pleins : atteints) et le boss au bout ; dessous, la manif atteinte et le record du niveau. « Recommencer » a la main.
+   * @param {ReturnType<typeof fallView> | null} fall  ce que `fallView` a lu de la partie perdue
+   */
+  lost(fall = null) {
+    const n = (x) => x.toLocaleString('fr-FR');
+    const pct = (x) => `${Math.round(x * 1000) / 10}%`;
+    const boss = fall?.boss?.def?.sprites;
+    this.show('liste etroit perdu',
       h('h2', {}, 'Game over'),
-      h('p', {}, 'La lutte continue : on recommence.'),
+      fall && h('div', { className: 'parcours', role: 'img', ariaLabel: `Tombé à ${Math.round(fall.at * 100)} % du niveau` },
+        h('span', { className: 'fait', style: `width: ${pct(fall.at)}` }),
+        fall.piquets.map((p) => h('span', { className: `piquet${p.on ? ' atteint' : ''}`, style: `left: ${pct(p.x)}` })),
+        fall.boss && h('span', { className: 'boss', style: `left: ${pct(fall.boss.x)}` },
+          boss ? spriteElement(boss.portrait || boss.repos, this.bundle.palette, 2) : '€'),
+        h('span', { className: 'chute', style: `left: ${pct(fall.at)}` })),
+      fall && h('p', { className: 'manif-atteinte' }, `✊ ${n(fall.crowd)} dans la manif`,
+        fall.best ? h('span', {}, ` · Record\u00a0: ${n(fall.best)}`) : null),
       h('p', { className: 'convaincre' }, 'Qui sont les 3 personnes que tu vas convaincre d’ici avril 2027\u00a0?'),
       this.button('Recommencer', () => this.go.restart(), 'gros'),
-      this.editButton(),
-      this.button('Menu', () => this.go.quit(), 'discret'));
+      // Les boutons d'à côté sur une ligne : au téléphone, tout tient dans le panneau, Atelier compris.
+      h('div', { className: 'secondaires' }, this.editButton('discret'), this.button('Menu', () => this.go.quit(), 'discret')));
   }
 
   /**
@@ -618,12 +649,22 @@ export class Screens {
    * @param {number} seed      la graine de la partie : ce que l'écran dit du décompte s'en tire
    * @param {string[]} facts   les fiches de « Et en vrai ? »
    */
-  end({ level, hurt = 0, seed = 1, facts = [], time, crowd, next, last, won = [], best = 0, share = null }) {
+  end(args) {
+    const { level, hurt = 0, seed = 1, facts = [], time, crowd, next, last, won = [], best = 0, share = null } = args;
     const cards = allCards(this.bundle).filter((c) => c.kind === 'fiches');
     const truths = facts.map((id) => cards.find((c) => c.item.id === id)).filter(Boolean);
     const minutes = `${Math.floor(time / 60)} min ${String(Math.floor(time % 60)).padStart(2, '0')} s`;
     const n = (x) => x.toLocaleString('fr-FR');
     const { parts, file } = injuryReport(hurt, makeRng(seed));
+    // Espaces insécables : « ne reste pas seul en fin de ligne, » et ; ne commencent pas la suivante.
+    const tight = (text) => text.replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»');
+    // La Collection ouverte d'ici y revient : « ← Retour » rend cet écran tel quel, le clavier sur le bouton qui l'a ouverte.
+    const openShelf = (shelf) => this.collection(shelf || undefined, {
+      back: () => {
+        this.end(args);
+        this.root.querySelector('.plus-collection')?.focus({ preventScroll: true });
+      },
+    });
     this.show('fin',
       h('h2', {}, 'Niveau terminé ', h('small', {}, `${level.titre} · ${minutes}`)),
       h('div', { className: 'bilans' },
@@ -635,13 +676,14 @@ export class Screens {
           h('p', { className: 'chiffre' }, n(hurt)),
           h('p', {}, hurt > 1 ? 'automates désactivés' : 'automate désactivé'),
           parts.length ? h('p', { className: 'dont' }, `${parts.join(', ')}.`) : null,
-          // Espaces insécables : « ne reste pas seul en fin de ligne, » et ; ne commencent pas la suivante.
-          file.length ? h('p', { className: 'fichier' },
-            `${file.join('\u00a0; ').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»')}.`) : null)),
+          file.length ? h('p', { className: 'fichier' }, `${tight(file.join('\u00a0; '))}.`) : null,
+          // Au téléphone, une seule ligne : la première part et la plus courte des blessures citées ; le détail reste
+          // dans « Et en vrai ? ».
+          parts.length ? h('p', { className: 'en-bref' }, injuryLine(parts, file, tight)) : null)),
       // « Et en vrai ? » sur toute la largeur : les titres entiers, chacun ouvre sa carte.
       truths.length ? h('div', { className: 'vrai' }, h('span', {}, 'Et en vrai ?'),
         truths.map((card) => h('button', { type: 'button', onclick: () => openCard(this.bundle, card) }, card.item.titre))) : null,
-      won.length ? wonCards(this.bundle, won) : null,
+      won.length ? wonCards(this.bundle, won, openShelf) : null,
       h('div', { className: 'pied' },
         this.editButton('gros'), // en essai, la suite, c'est l'édition
         next && this.button('Niveau suivant', () => this.go.play(next), 'gros'),
@@ -668,6 +710,33 @@ export class Screens {
         this.button('Menu', () => this.go.quit(), 'gros'),
         h('a', { className: 'bouton discret', href: REPO, target: '_blank', rel: 'noopener' }, 'Contribuer au jeu')));
   }
+}
+
+/**
+ * Ce que l'écran « Game over » montre d'une partie perdue, lu dans son état sans le changer : où l'on est tombé, les
+ * piquets de grève du niveau (atteints ou non) et le boss, en fractions de la longueur du niveau ; la manif atteinte ;
+ * le record du niveau (`best`, 0 : aucun).
+ */
+export function fallView(game, best = 0) {
+  const length = Math.max(1, game.world.w * TILE);
+  const at = (x) => Math.min(1, Math.max(0, x / length));
+  const { hero, boss } = game;
+  return {
+    at: at(hero.x + hero.w / 2),
+    piquets: game.props.filter((p) => p.kind === 'piquet').map((p) => ({ x: at(p.x + p.w / 2), on: Boolean(p.on) })),
+    boss: boss ? { x: at(boss.x + boss.w / 2), def: boss.def } : null,
+    crowd: game.crowd,
+    best,
+  };
+}
+
+/**
+ * Le décompte des automates en une ligne, au téléphone : la première part et la plus courte des blessures citées.
+ * « dont 9 blessés légers. « fesse gauche ». »
+ */
+export function injuryLine(parts, file, tight = (text) => text) {
+  const quote = [...file].sort((a, b) => a.length - b.length)[0];
+  return `dont ${parts[0]}.${quote ? ` ${tight(quote)}.` : ''}`;
 }
 
 // ---------------------------------------------------------------------- HUD et bandeau
@@ -746,6 +815,7 @@ export class Hud {
     this.shape = '';
     this.pile = '';
     this.crowd = 0;
+    this.tier = undefined; // le palier de la manif affiché : à la première image d'une partie, il ne sursaute pas
     this.ask = null;
     this.level = 0;
     this.dark = false;
@@ -924,8 +994,15 @@ export class Hud {
     // La manif : combien on est. Le compteur sursaute quand elle grossit.
     const march = this.q('hud-manif');
     march.hidden = !game.crowd;
+    if (game.crowd !== this.crowd || game.tier !== this.tier) {
+      // À côté du nombre, la force du palier : ×1,5 sous 100, puis un cran à 100, 300 et 1 000 (`MANIF_TIERS`).
+      const power = h('b', { className: 'palier' }, `×${String(game.power()).replace('.', ',')}`);
+      power.dataset.palier = game.tier;
+      if (this.tier !== undefined && game.tier > this.tier) power.classList.add('monte'); // le palier monte : son cran sursaute
+      march.replaceChildren(`✊ ${game.crowd.toLocaleString('fr-FR')} `, power);
+      this.tier = game.tier;
+    }
     if (game.crowd !== this.crowd) {
-      march.textContent = `✊ ${game.crowd.toLocaleString('fr-FR')}`;
       // Il sursaute quand elle grossit, il rougit quand elle perd du monde.
       const move = game.crowd > this.crowd ? 'grossit' : 'baisse';
       march.classList.remove('grossit', 'baisse');

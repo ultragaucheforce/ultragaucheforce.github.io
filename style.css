@@ -304,6 +304,14 @@ body.sobre #tactile .manche[data-demande]:not(.appuye) i { animation-duration: 0
 #hud-manif.grossit { animation: grossit .45s cubic-bezier(.2, 1.6, .4, 1); }
 @keyframes grossit { 0% { transform: scale(1.7); } 100% { transform: scale(1); } }
 body.sobre #hud-manif.grossit { animation: none; }
+/* Le palier de la manif, à côté du nombre : la force de ses tracts, un cran plus vif à 100, 300 et 1 000. */
+#hud-manif .palier { display: inline-block; font-size: max(11px, .75em); padding: .05em .3em; margin-left: .45em; vertical-align: .15em; color: var(--or); border: 2px solid currentColor; }
+#hud-manif .palier:not([data-palier="0"]) { background: var(--or); color: var(--nuit); text-shadow: none; }
+#hud-manif .palier[data-palier="2"] { box-shadow: 0 0 0 2px var(--rouge); }
+#hud-manif .palier[data-palier="3"] { box-shadow: 0 0 0 2px var(--rouge), 0 0 0 4px var(--blanc); }
+#hud-manif .palier.monte { transform-origin: left center; animation: palier-monte .6s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes palier-monte { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
+body.sobre #hud-manif .palier.monte { animation: none; }
 #pause { pointer-events: auto; font-size: 1em; padding: .35em .6em; box-shadow: 2px 2px 0 var(--rouge); text-shadow: none; }
 /* Au pouce, le dessin ne change pas, mais le doigt a une zone d'au moins 48 pixels autour de lui. */
 body.tactile #pause { position: relative; }
@@ -435,6 +443,38 @@ html.pivote body.tactile #toasts.pancarte, html.pivote body.tactile #hud:has(> #
 .panneau { width: min(100%, 880px); max-height: 100%; overflow: auto; background: var(--nuit); border: 4px solid var(--blanc); box-shadow: 8px 8px 0 var(--rouge); padding: clamp(14px, 3vmin, 28px); line-height: 1.45; }
 .panneau.etroit { width: min(100%, 380px); display: grid; gap: 12px; }
 .panneau .convaincre { margin: 0; font: 900 1.05rem/1.25 var(--titre); color: var(--or); text-transform: uppercase; }
+/* « Game over » : la barre du niveau, du départ au boss ; les piquets de grève (pleins : atteints), là où l'on est tombé. */
+.perdu h2 { margin: 0; }
+.perdu .parcours { position: relative; height: 12px; margin: 38px 26px 14px 4px; background: var(--encre); border: 2px solid var(--papier); }
+.perdu .parcours .fait { position: absolute; inset: 0 auto 0 0; background: var(--or); }
+.perdu .parcours .piquet { position: absolute; bottom: 100%; width: 4px; height: 16px; margin-left: -2px; background: #94b0c2; border: 1px solid var(--nuit); }
+.perdu .parcours .piquet.atteint { background: var(--or); }
+.perdu .parcours .piquet::after { content: ''; position: absolute; top: 0; left: 2px; width: 9px; height: 6px; background: inherit; border: 1px solid var(--nuit); }
+.perdu .parcours .boss { position: absolute; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; min-width: 30px; min-height: 30px; padding: 2px; background: var(--rouge); border: 2px solid var(--papier); font: 900 1rem/1 var(--titre); color: var(--blanc); }
+.perdu .parcours .boss canvas { display: block; max-width: 34px; max-height: 34px; }
+/* L'endroit de la chute : une flèche au-dessus de la barre, plus haut que la case du boss, qu'elle ne cache jamais. */
+.perdu .parcours .chute { position: absolute; z-index: 1; bottom: 100%; margin-bottom: 16px; width: 0; height: 0; transform: translateX(-50%); border: 8px solid transparent; border-bottom: 0; border-top: 13px solid var(--rouge); filter: drop-shadow(0 0 1px var(--blanc)) drop-shadow(0 0 1px var(--blanc)); }
+.perdu .manif-atteinte { margin: 0; font: 900 1.25rem/1.2 var(--titre); color: var(--blanc); }
+.perdu .manif-atteinte span { color: var(--papier); opacity: .85; }
+.perdu .secondaires { display: flex; gap: 10px; }
+.perdu .secondaires button { flex: 1 1 0; }
+/* Au téléphone, tout tient dans le panneau sans défiler, « ← Retour à l'édition » compris. */
+html.bas .panneau.perdu { gap: 8px; padding: 12px 16px; }
+html.bas .perdu h2 { font-size: 1.5rem; }
+html.bas .perdu .parcours { margin-top: 34px; margin-bottom: 12px; }
+html.bas .perdu .manif-atteinte { font-size: 1.1rem; }
+html.bas .perdu .convaincre { font-size: .95rem; }
+html.bas .perdu button { padding: .5em .8em; }
+html.bas .perdu .secondaires button { padding: .45em .6em; font-size: .85rem; }
+
+/* Premier menu tenu debout : un téléphone qui tourne d'un quart de tour, deux secondes, sans un mot (ui.js : `turnPhone`).
+   Le jeu a pivoté (html.pivote) : à « rotate(-90deg) », le téléphone dessiné se tient debout comme celui du joueur. */
+.tourne-telephone { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; pointer-events: none; animation: tourne-fond 2.2s ease-in-out both; }
+.tourne-telephone i { width: 54px; height: 92px; border: 5px solid var(--papier); border-radius: 10px; background: rgb(26 28 44 / .85); box-shadow: 0 0 0 999px rgb(26 28 44 / .55); animation: tourne 2.2s ease-in-out both; }
+.tourne-telephone i::before { content: ''; display: block; width: 16px; height: 4px; margin: 6px auto 0; border-radius: 2px; background: var(--papier); }
+@keyframes tourne { 0%, 20% { transform: rotate(-90deg); } 65%, 100% { transform: rotate(-180deg); } }
+@keyframes tourne-fond { 0% { opacity: 0; } 10%, 82% { opacity: 1; } 100% { opacity: 0; } }
+body.sobre .tourne-telephone i { animation: none; transform: rotate(-180deg); }
 .panneau h2 { font: 900 clamp(1.6rem, 5vmin, 2.6rem)/.95 var(--titre); text-transform: uppercase; color: var(--blanc); margin: 0 0 .5em; }
 .panneau h3 { font: 900 1.15rem/1.1 var(--titre); text-transform: uppercase; letter-spacing: .03em; color: var(--or); margin: 1.2em 0 .4em; }
 .panneau p { margin: .5em 0; }
@@ -497,12 +537,12 @@ html.pivote body.tactile #toasts.pancarte, html.pivote body.tactile #hud:has(> #
 .fin .bilans p { margin: 0; font-weight: 700; }
 .fin .bilans .dont { font: 400 .82rem/1.3 var(--texte); margin-top: .3em; }
 .fin .bilans .fichier { font: 700 .95rem/1.3 var(--texte); margin-top: .4em; }
+.fin .bilans .en-bref { display: none; margin: .15em 0 0; font: 700 .8rem/1.3 var(--texte); }
 .fin .annonce { background: var(--rouge); }
 .fin .chiffre { font: 900 clamp(2rem, 8vmin, 4rem)/1 var(--titre); }
 .fin .vrai { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2em .9em; margin-top: 10px; padding: .45em .8em; background: var(--encre); border-left: 6px solid var(--or); font: 700 .9rem/1.3 var(--texte); }
 .fin .vrai button { padding: 0; background: none; color: var(--blanc); border: 0; box-shadow: none; font: 400 .88rem/1.3 var(--texte); letter-spacing: 0; text-transform: none; text-align: left; text-decoration: underline; }
 .fin .vrai button:hover { background: none; color: var(--or); }
-.fin .debloquees { margin-top: 10px; }
 html.bas .panneau.fin { padding: 10px 14px; }
 html.bas .fin h2 { font-size: 1.25rem; margin: 0 0 6px; }
 html.bas .fin .bilans { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 8px; }
@@ -516,19 +556,11 @@ html.bas .fin .bilans .dont { font-size: .72rem; margin-top: .1em; }
 html.bas .fin .bilans .fichier { font-size: .8rem; margin-top: .15em; }
 html.bas .fin .vrai { margin-top: 6px; padding: .3em .6em; gap: .1em .7em; font-size: .76rem; }
 html.bas .fin .vrai button { font-size: .74rem; }
-html.bas .fin .debloquees { margin-top: 6px; padding-bottom: 4px; }
-html.bas .fin .debloquees { padding-top: 2px; }
-/* Toutes les cartes de la rangée ont la hauteur d'une pancarte : la vignette prend la place du nom. */
-html.bas .fin .debloquees .carte-mini { flex-basis: 58px; height: 88px; grid-template-rows: auto 1fr; gap: 3px; padding: 3px; }
-html.bas .fin .debloquees .carte-mini .nom { display: none; }
-/* Un bandeau, un mot : une carte plus large ; une pancarte, plus large encore, pour se lire en entier. */
-html.bas .fin .debloquees .carte-mini:is(.manchettes, .citations) { flex-basis: 96px; }
-html.bas .fin .debloquees .carte-mini.pancartes { flex-basis: 112px; }
-html.bas .fin .debloquees .carte-mini.pancartes .ecrit { -webkit-line-clamp: 6; }
-/* Plus bas encore (petit téléphone, en paysage ou pivoté) : la rangée garde ses 64 pixels, la pancarte s'élargit et tient en quatre lignes. */
-html.tres-bas .fin .debloquees .carte-mini { height: 64px; }
-html.tres-bas .fin .debloquees .carte-mini.pancartes { flex-basis: 140px; }
-html.tres-bas .fin .debloquees .carte-mini.pancartes .ecrit { -webkit-line-clamp: 4; }
+html.bas .fin .bloc-debloquees { margin-top: 6px; gap: 8px; }
+html.bas .fin .debloquees { padding-top: 8px; padding-bottom: 2px; }
+/* Au téléphone, le décompte des automates tient en une ligne sous son titre ; le détail reste dans « Et en vrai ? ». */
+html.bas .fin .annonce :is(.dont, .fichier) { display: none; }
+html.bas .fin .annonce .en-bref { display: block; grid-column: 1 / -1; }
 html.bas .fin .pied { margin-top: 6px; }
 html.bas .fin .pied button { padding: .45em .8em; }
 html.bas .fin .pied button.gros { font-size: 1.15rem; }
@@ -989,20 +1021,46 @@ html.bas .carte-ouverte.partage .pied { flex-direction: column; margin-top: 0; }
 .carte-ouverte.partage .copie:empty { display: none; }
 @keyframes retourne { from { transform: rotateY(90deg) scale(.8); } to { transform: none; } }
 
-/* les cartes débloquées pendant un niveau : une rangée, retournées une à une */
-.debloquees { display: flex; gap: 8px; overflow-x: auto; padding: 4px 4px 10px; perspective: 900px; }
-.debloquees .carte-mini { flex: 0 0 96px; animation: retourne .4s ease-out both; }
-/* En fin de niveau, la pancarte garde les 128 pixels des autres cartes (la rangée ne grandit pas) : plus large, sept lignes lui suffisent. */
-.debloquees .carte-mini.pancartes { flex-basis: 112px; height: 128px; }
-.debloquees .carte-mini.pancartes .ecrit { -webkit-line-clamp: 7; }
-/* L'étiquette d'un groupe (« 7 pancartes débloquées », « Aussi débloqué : 22 ») : dans la rangée, moins haute qu'une carte. */
-.debloquees .groupe { flex: 0 0 76px; align-self: center; padding-left: 6px; border-left: 3px solid var(--or); color: var(--or); font: 900 .68rem/1.15 var(--titre); text-transform: uppercase; overflow-wrap: break-word; }
+/* Ce qui a été débloqué pendant un niveau : à gauche, combien de pancartes et le bouton de la Collection ; à droite, les
+   pancartes levées, en rangée, qui se lèvent une à une. */
+.bloc-debloquees { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.entete-debloquees { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 9.5em; }
+.entete-debloquees .groupe { padding-left: 6px; border-left: 3px solid var(--or); color: var(--or); font: 900 .8rem/1.15 var(--titre); text-transform: uppercase; overflow-wrap: break-word; }
+.entete-debloquees .plus-collection { padding: .5em .7em; font-size: .8rem; line-height: 1.15; text-align: left; }
+.debloquees { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-end; gap: 14px; overflow-x: auto; padding: 10px 8px 6px; }
+/* Une pancarte levée : le carton clair écrit en noir, cerné de nuit, sur un manche de bois ; dessous, où et quand.
+   Le texte entier, jamais coupé : la pancarte prend la hauteur qu'il lui faut. */
+.pancarte-levee { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; width: max-content; max-width: 13.5em; padding: 0; background: none; border: 0; box-shadow: none; color: var(--papier); font: 700 1rem/1.1 var(--texte); letter-spacing: 0; text-transform: none; animation: leve .45s ease-out both; transform-origin: 50% 100%; }
+.pancarte-levee:hover, .pancarte-levee:focus-visible { background: none; }
+.pancarte-levee:hover .carton-pancarte, .pancarte-levee:focus-visible .carton-pancarte { background: var(--blanc); }
+.pancarte-levee:active { transform: translateY(2px); box-shadow: none; }
+.carton-pancarte { position: relative; display: block; padding: .45em .6em; background: var(--papier); color: var(--nuit); border: 3px solid var(--nuit); outline: 2px solid var(--papier); box-shadow: 4px 4px 0 #0007; font: 900 .95rem/1.08 var(--titre); letter-spacing: .02em; text-transform: uppercase; text-align: center; text-wrap: balance; overflow-wrap: break-word; min-width: 6em; transform: rotate(-1.5deg); }
+.pancarte-levee:nth-child(even) .carton-pancarte { transform: rotate(1.2deg); }
+.pancarte-levee:nth-child(3n) .carton-pancarte { transform: rotate(-.4deg); }
+.carton-pancarte .texte { display: block; }
+.pancarte-levee .manche { width: 8px; height: 26px; margin-top: -3px; background: linear-gradient(to right, #a0623a 0 50%, #6b3a2a 50%); border: 1px solid #c98f5a; border-top: 0; }
+/* Le lieu ne fait pas la largeur de la pancarte (`contain`) : il se replie sous elle, sur la largeur du carton. */
+.pancarte-levee .lieu { contain: inline-size; width: 100%; min-width: 8em; margin-top: 4px; font: 700 .74rem/1.2 var(--texte); color: var(--papier); opacity: .9; text-align: center; overflow-wrap: break-word; }
+/* La rareté : des étoiles collées au coin, à la couleur de la rareté (comme la note de déblocage en jeu). */
+.carton-pancarte .etoiles { position: absolute; top: -.7em; right: -.6em; padding: .2em .4em; font: 900 .72rem/1 var(--titre); letter-spacing: 0; color: var(--blanc); background: var(--rare); border: 2px solid var(--nuit); transform: rotate(8deg); }
+.pancarte-levee.rarete-2 .etoiles { background: var(--epique); }
+.pancarte-levee.rarete-3 .etoiles { background: var(--or); color: var(--nuit); box-shadow: 0 0 10px var(--or); }
+@keyframes leve { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Au téléphone : un peu plus serrées, jamais sous 12 pixels pour le texte, ni sous 11 pour le lieu. */
+html.bas .debloquees { gap: 12px; }
+html.bas .pancarte-levee { max-width: 14em; font-size: .8rem; }
+html.bas .carton-pancarte { padding: .35em .5em; font-size: .8rem; }
+html.bas .pancarte-levee .manche { height: 18px; }
+html.bas .pancarte-levee .lieu { margin-top: 2px; font-size: .7rem; }
+html.bas .entete-debloquees { max-width: 8em; gap: 6px; }
+html.bas .entete-debloquees .groupe { font-size: .75rem; }
+html.bas .entete-debloquees .plus-collection { font-size: .75rem; padding: .45em .6em; }
 /* La rangée défile de côté : un fondu au bord où il reste des cartes. */
 .debloquees.apres { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), #0000); mask-image: linear-gradient(to right, #000 calc(100% - 40px), #0000); }
 .debloquees.avant { -webkit-mask-image: linear-gradient(to right, #0000, #000 40px); mask-image: linear-gradient(to right, #0000, #000 40px); }
 .debloquees.avant.apres { -webkit-mask-image: linear-gradient(to right, #0000, #000 40px, #000 calc(100% - 40px), #0000); mask-image: linear-gradient(to right, #0000, #000 40px, #000 calc(100% - 40px), #0000); }
-body.sobre .debloquees .carte-mini, body.sobre .carte-ouverte article.carte { animation: none; }
-@media (prefers-reduced-motion: reduce) { .debloquees .carte-mini, .carte-ouverte article.carte { animation: none; } }
+body.sobre .pancarte-levee, body.sobre .carte-ouverte article.carte { animation: none; }
+@media (prefers-reduced-motion: reduce) { .pancarte-levee, .carte-ouverte article.carte { animation: none; } }
 .carte-ouverte article.carte > * { flex-shrink: 0; } /* trop haute pour l'écran : elle défile, elle ne s'écrase pas */
 /* « Fermer » se pose sur l'album : un fond plein, la miniature dessous ne se voit pas à travers. */
 .carte-ouverte:not(.partage) .pied button.discret { background: var(--nuit); }

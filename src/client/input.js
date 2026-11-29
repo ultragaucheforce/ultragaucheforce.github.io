@@ -96,9 +96,10 @@ export const padInUse = (pad) => PAD_BUTTONS.some((i) => pad.buttons[i]?.pressed
 /**
  * Les zones tactiles, en fractions de l'écran tenu en paysage.
  * Moitié gauche : un manche flottant, là où le pouce se pose. Moitié droite : chaque bouton ne répond que dans un
- * cercle autour de lui, à peine plus grand que son disque ; ailleurs, rien. Un doigt qui glisse garde son action
- * tant qu'il n'est pas entré dans le cercle de l'autre bouton ; posé dans le vide, il ne fait rien jusqu'à entrer
- * dans celui de TIR ou de SAUT. TIR glissé vers le haut, le tir vise en haut. SPÉ ne répond qu'à un doigt posé sur elle.
+ * cercle autour de lui, à peine plus grand que son disque, et posé dans la bande entre TIR et SAUT, un doigt fait les
+ * deux ; ailleurs, rien. Un doigt qui glisse garde son action tant qu'il n'est pas entré dans le cercle de l'autre
+ * bouton ; posé dans le vide, il ne fait rien jusqu'à entrer dans celui de TIR ou de SAUT. TIR glissé vers le haut, le
+ * tir vise en haut. SPÉ ne répond qu'à un doigt posé sur elle.
  */
 export const ZONES = {
   split: 0.5, // frontière entre le manche et les actions
@@ -151,12 +152,23 @@ function under(x, y, view, actions) {
 }
 
 /**
+ * Le doigt est-il dans la bande entre TIR et SAUT : à moins d'un rayon de cercle du segment qui joint leurs centres ?
+ * Hors de leurs cercles, c'est l'espace entre les deux boutons, large comme eux.
+ */
+function between(x, y, view) {
+  const { unit, fire, jump } = spots(view);
+  const [dx, dy] = [fire.x - jump.x, fire.y - jump.y];
+  const t = Math.max(0, Math.min(1, ((x - jump.x) * dx + (y - jump.y) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(x - (jump.x + t * dx), y - (jump.y + t * dy)) <= Math.min(ring('fire'), ring('jump')) * unit;
+}
+
+/**
  * Ce que fait un doigt de droite là où il se pose : `special`, `jump`, `fire`, `jump fire` à cheval entre les deux
- * (seulement là où leurs cercles se recouvrent, ce qui n'arrive pas sur un téléphone), ou `''` : hors des cercles, rien.
+ * (dans la bande qui les sépare, ou là où leurs cercles se recouvrent), ou `''` : ailleurs, rien.
  */
 function landing(x, y, view) {
   const [first, second] = under(x, y, view, ['special', 'jump', 'fire']);
-  if (!first) return '';
+  if (!first) return between(x, y, view) ? 'jump fire' : '';
   if (second && first.action !== 'special' && second.action !== 'special' && second.d - first.d < ZONES.both) return 'jump fire';
   return first.action;
 }

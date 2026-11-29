@@ -12,6 +12,16 @@ const at = (action) => {
   const t = ZONES.targets.find((z) => z.action === action);
   return { x: t.x * VIEW.w, y: t.y * VIEW.h };
 };
+/** Le point est-il dans la bande entre TIR et SAUT : à moins d'un rayon de cercle du segment qui joint leurs centres ? */
+function inBand(view, { x, y }) {
+  const [a, b] = ['jump', 'fire'].map((action) => {
+    const t = ZONES.targets.find((z) => z.action === action);
+    return { x: t.x * view.w, y: t.y * view.h };
+  });
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(x - a.x - t * dx, y - a.y - t * dy) <= ring('jump') * Math.min(view.w, view.h);
+}
 /** Un doigt posé en (ox, oy) puis glissé de (dx, dy). */
 const finger = (ox, oy, dx = 0, dy = 0) => ({ ox, oy, x: ox + dx, y: oy + dy });
 const tap = (action) => finger(at(action).x, at(action).y);
@@ -82,11 +92,13 @@ test('moitié droite : chaque bouton répond dans son cercle, et nulle part aill
     assert.deepEqual(touchActions([finger(x, y)], VIEW), {}, `(${x}, ${y}), hors des cercles : rien`);
     assert.deepEqual(drag({ x, y }, { x: x - 8, y: y - 30 }).end, {}, `(${x}, ${y}), glissé vers le haut : rien`);
   }
-  // Partout sur la moitié droite : une action si et seulement si le doigt est posé dans un cercle.
+  // Partout sur la moitié droite : une action si et seulement si le doigt est posé dans un cercle, ou dans la bande
+  // entre TIR et SAUT.
   const unit = Math.min(VIEW.w, VIEW.h);
   for (let x = 405; x < 800; x += 15) {
     for (let y = 5; y < 360; y += 15) {
-      const inside = ['fire', 'jump', 'special'].some((a) => Math.hypot(x - at(a).x, y - at(a).y) <= ring(a) * unit);
+      const inside = ['fire', 'jump', 'special'].some((a) => Math.hypot(x - at(a).x, y - at(a).y) <= ring(a) * unit)
+        || inBand(VIEW, { x, y });
       assert.equal(Object.keys(touchActions([finger(x, y)], VIEW)).length > 0, inside, `(${x}, ${y})`);
     }
   }
@@ -103,7 +115,7 @@ test('les cercles : le disque dessiné et une petite marge, pour un pouce de 45 
   }
 });
 
-test('dans le cercle de chaque bouton, son action ; juste au-delà, rien', () => {
+test('dans le cercle de chaque bouton, son action ; juste au-delà, rien, sauf dans la bande entre TIR et SAUT', () => {
   for (const view of [{ w: 844, h: 390 }, { w: 750, h: 342 }, VIEW]) {
     const unit = Math.min(view.w, view.h);
     for (const a of ['fire', 'jump', 'special']) {
@@ -114,7 +126,7 @@ test('dans le cercle de chaque bouton, son action ; juste au-delà, rien', () =>
         const inside = trackPoint(undefined, { x: c.x + (r - 2) * cos, y: c.y + (r - 2) * sin }, view);
         assert.equal(touchActions([inside], view)[a], true, `${a}, ${view.w}×${view.h}, ${deg}°, au bord intérieur`);
         const outside = { x: c.x + (r + 2) * cos, y: c.y + (r + 2) * sin };
-        if (outside.x > view.w || outside.y > view.h || outside.y < 0) continue;
+        if (outside.x > view.w || outside.y > view.h || outside.y < 0 || inBand(view, outside)) continue;
         assert.ok(!touchActions([trackPoint(undefined, outside, view)], view)[a], `${a}, ${view.w}×${view.h}, ${deg}°, juste au-delà`);
       }
     }
@@ -226,16 +238,16 @@ test('un pouce posé sur SAUT qui roule vers TIR ne tire pas tant qu’il n’es
   }
 });
 
-test('un pouce qui vise SAUT et tombe à côté, du côté de TIR, saute sans tirer', () => {
+test('un pouce qui vise SAUT et tombe à côté, du côté de TIR, saute ; plus loin, dans la bande, il saute et lance', () => {
   for (const view of PHONES) {
     for (const k of [0.11, 0.13, 0.14]) {
       const p = trackPoint(undefined, toward(view, 'jump', 'fire', k), view);
       assert.deepEqual(touchActions([p], view), { jump: true }, `${view.w}×${view.h}, posé à ${Math.round(k * Math.min(view.w, view.h))} px de SAUT`);
     }
-    // Plus loin, hors du cercle de SAUT et pas encore dans celui de TIR : rien, et surtout pas de tir.
+    // Plus loin, hors du cercle de SAUT et pas encore dans celui de TIR : « La bande fait les deux ».
     for (const k of [0.15, 0.17, 0.2]) {
       const p = trackPoint(undefined, toward(view, 'jump', 'fire', k), view);
-      assert.deepEqual(touchActions([p], view), {}, `${view.w}×${view.h}, posé à ${Math.round(k * Math.min(view.w, view.h))} px de SAUT`);
+      assert.deepEqual(touchActions([p], view), { jump: true, fire: true },`${view.w}×${view.h}, posé à ${Math.round(k * Math.min(view.w, view.h))} px de SAUT`);
     }
   }
 });
@@ -252,15 +264,26 @@ test('SPÉ manquée de peu fait la spéciale, pas un tir', () => {
   }
 });
 
-test('sur un téléphone, les cercles ne se touchent pas : entre TIR et SAUT, rien ; « les deux » seulement là où ils se recouvrent', () => {
+test('sur un téléphone, les cercles ne se touchent pas : un pouce posé dans la bande entre TIR et SAUT fait les deux', () => {
   for (const view of [...PHONES, VIEW]) {
     const unit = Math.min(view.w, view.h);
     const [fire, jump, special] = ['fire', 'jump', 'special'].map((a) => spotIn(view, a));
     const gap = (a, b, ra, rb) => Math.hypot(a.x - b.x, a.y - b.y) - (ring(ra) + ring(rb)) * unit;
     assert.ok(gap(fire, jump, 'fire', 'jump') > 10, `${view.w}×${view.h} : TIR et SAUT séparés de ${gap(fire, jump, 'fire', 'jump').toFixed(0)} px`);
     assert.ok(gap(fire, special, 'fire', 'special') > 10, `${view.w}×${view.h} : TIR et SPÉ séparés`);
-    const middle = trackPoint(undefined, { x: (fire.x + jump.x) / 2, y: (fire.y + jump.y) / 2 }, view);
-    assert.deepEqual(touchActions([middle], view), {}, `${view.w}×${view.h} : entre TIR et SAUT, rien`);
+    // « La bande fait les deux » : à mi-chemin, et au-dessus ou au-dessous de la ligne des centres dans la largeur des
+    // boutons, le pouce saute et lance.
+    const r = ring('jump') * unit;
+    const d = Math.hypot(fire.x - jump.x, fire.y - jump.y);
+    const [nx, ny] = [-(fire.y - jump.y) / d, (fire.x - jump.x) / d];
+    const across = (side) => ({ x: (fire.x + jump.x) / 2 + side * r * nx, y: (fire.y + jump.y) / 2 + side * r * ny });
+    for (const side of [0, -0.9, 0.9]) {
+      assert.deepEqual(touchActions([trackPoint(undefined, across(side), view)], view), { fire: true, jump: true }, `${view.w}×${view.h} : dans la bande (${side})`);
+    }
+    // Au-dessus de la bande : rien.
+    assert.deepEqual(touchActions([trackPoint(undefined, across(-1.2), view)], view), {}, `${view.w}×${view.h} : au-dessus de la bande`);
+    // Posé dans la bande puis glissé dans le cercle de TIR : il n'y fait plus que lancer.
+    assert.deepEqual(drag(across(0), fire).end, { fire: true });
   }
   // Une tablette 4:3 : là, les cercles de TIR et de SAUT se recouvrent, et le pouce posé entre les deux fait les deux.
   const tablet = { w: 1024, h: 768 };

@@ -5,6 +5,9 @@
 // Le boss obéit à la gravité : posé sur un tas de tuiles destructibles, il descend à mesure qu'on creuse.
 // « assis: oui » : tant que sa vie n'est pas passée sous « leve », il ne bouge pas de son tas (`seated`)
 // et n'emploie que ses attaques à distance.
+//
+// Chaque attaque s'annonce (`tell`) : TELL secondes avant qu'elle parte, le boss garde dans `boss.tell` le nom de
+// l'attaque qui vient et le client la montre. Le coup part au même pas que sans préavis : la cadence ne change pas.
 
 import { TILE } from './world.js';
 import { moveBox, overlap } from './physics.js';
@@ -14,12 +17,24 @@ const GRAVITY = 900;
 const WAKE_X = 230;
 const WAKE_Y = 200;
 const EJECT_TIME = 3;
+export const TELL = 0.4; // secondes de préavis avant chaque attaque
+
+/** Le préavis d'une phase : TELL, ou la moitié de son rythme s'il est plus court (le boss n'annonce pas en continu). */
+export const tellTime = (rythme) => Math.min(TELL, rythme / 2);
+
+/** L'attaque que le boss lancera au bout de son minuteur, sans la consommer. */
+function nextAttack(boss) {
+  const { attaques } = boss.def.phases[boss.phase];
+  // Assis sur sa fortune, il ne se lève pas pour si peu : ses attaques à distance seulement.
+  const usable = boss.seated ? attaques.filter((a) => BOSS_ATTACKS[a].distance) : attaques;
+  return usable[boss.turn % usable.length] || null;
+}
 
 export function createBoss(def, cx, feetY) {
   return {
     x: cx - def.largeur / 2, y: feetY - def.hauteur, w: def.largeur, h: def.hauteur, vx: 0, vy: 0,
     hp: def.pv, hpMax: def.pv, def, active: false, phase: 0, facing: -1, flash: 0, bubble: null, state: 'idle',
-    timer: 1.2, turn: 0, boom: 0, line: 0, charge: null, hitX: 0, hitY: 0, seated: Boolean(def.assis),
+    timer: 1.2, turn: 0, boom: 0, line: 0, charge: null, hitX: 0, hitY: 0, seated: Boolean(def.assis), tell: null,
   };
 }
 
@@ -84,14 +99,20 @@ export function updateBoss(game, boss, dt) {
       boss.facing = dx >= 0 ? 1 : -1;
       boss.vx = !boss.seated && Math.abs(dx) > 90 ? boss.facing * def.vitesse : 0;
       boss.timer -= dt;
+      const { rythme } = def.phases[boss.phase];
       if (boss.timer <= 0 && !hero.dead) {
-        const { attaques, rythme } = def.phases[boss.phase];
-        // Assis sur sa fortune, il ne se lève pas pour si peu : ses attaques à distance seulement.
-        const usable = boss.seated ? attaques.filter((a) => BOSS_ATTACKS[a].distance) : attaques;
-        const name = usable[boss.turn++ % usable.length];
+        const name = nextAttack(boss);
+        boss.turn++;
         boss.timer = rythme;
+        boss.tell = null;
         if (name) BOSS_ATTACKS[name].run(game, boss, def.attaques[name]);
-      }
+      } else if (boss.timer <= tellTime(rythme) && !hero.dead) {
+        // Le préavis : choisie à chaque pas comme au départ du coup, l'attaque annoncée est celle qui partira,
+        // même si la phase change entre-temps. Aucun hasard ici : la suite de `game.rng` ne bouge pas.
+        const name = nextAttack(boss);
+        if (name && !boss.tell) game.emit('boss', { state: 'tell', attack: name });
+        boss.tell = name;
+      } else boss.tell = null;
     }
   }
 
@@ -127,6 +148,7 @@ export function hurtBoss(game, boss, amount) {
     return;
   }
   boss.state = 'ejecting';
+  boss.tell = null;
   boss.timer = EJECT_TIME;
   boss.boom = 0;
   boss.vx = 0;

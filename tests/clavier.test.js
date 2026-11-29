@@ -76,17 +76,53 @@ test('Entrée enfoncée sur un menu, encore tenue quand la partie part : pas de 
   keys.up('Enter');
 });
 
-test('une touche enfoncée en pause ne compte qu’une fois relâchée et réappuyée', () => {
-  screen('paused');
-  keys.down('ArrowLeft');
-  keys.repeat('ArrowLeft');
+// « Les directions repartent » : ← → ↓ (et Q D S) enfoncées en pause ou sur le carton d'ouverture comptent dès la reprise.
+test('une direction enfoncée en pause, encore tenue à la reprise, compte aussitôt', () => {
+  for (const [code, action] of [['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['ArrowDown', 'down'], ['KeyA', 'left'], ['KeyD', 'right'], ['KeyS', 'down']]) {
+    screen('paused');
+    keys.down(code);
+    keys.repeat(code);
+    screen('playing');
+    assert.deepEqual(held(), [action], `${code}, sans relâcher ni réappuyer`);
+    keys.up(code);
+    assert.deepEqual(held(), [], `${code} relâchée`);
+  }
+});
+
+test('une direction enfoncée sur le carton d’ouverture, tenue à « C’est parti » : le héros part, sans tract', () => {
+  screen('paused'); // le carton d'ouverture
+  keys.down('ArrowRight');
+  keys.down('Enter'); // « C'est parti »
   screen('playing');
-  keys.repeat('ArrowLeft');
+  keys.repeat('Enter');
+  assert.deepEqual(held(), ['right']);
+  keys.up('ArrowRight');
+  keys.up('Enter');
+});
+
+test('une direction enfoncée en pause puis relâchée avant la reprise ne reste pas enfoncée', () => {
+  screen('paused');
+  keys.down('ArrowRight');
+  keys.up('ArrowRight');
+  screen('playing');
   assert.deepEqual(held(), []);
-  keys.up('ArrowLeft');
-  keys.down('ArrowLeft');
-  assert.deepEqual(held(), ['left']);
-  keys.up('ArrowLeft');
+});
+
+test('saut, tir et spéciale enfoncés en pause ne comptent qu’une fois relâchés et réappuyés', () => {
+  for (const code of ['Space', 'ArrowUp', 'KeyW', 'Enter', 'KeyJ', 'KeyX', 'KeyK', 'KeyC', 'ShiftLeft']) {
+    screen('paused');
+    keys.down(code);
+    keys.repeat(code);
+    screen('playing');
+    keys.repeat(code);
+    const on = Object.entries(input.actions()).filter(([, v]) => v).map(([a]) => a);
+    assert.deepEqual(on, [], `${code} : rien ne part`);
+    keys.up(code);
+    keys.down(code);
+    assert.ok(held().length > 0, `${code} relâchée puis réappuyée en jeu : elle compte`);
+    keys.up(code);
+    for (let i = 0; i < 4; i++) input.actions(); // l'appui noté et sa mémoire de trois pas s'écoulent
+  }
   assert.deepEqual(held(), []);
 });
 

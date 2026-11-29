@@ -7,7 +7,9 @@ import { fixtureBundle, flat, level, play, run, settle } from './helpers.js';
 import { TILE } from '../../src/sim/world.js';
 import { LINE_REACH, KETTLE_FLOOR } from '../../src/sim/enemy.js';
 import { spawnProjectile } from '../../src/sim/projectile.js';
-import { syncCortege, flagOrder, gameFlags, joinRecruit, chants, tierOf, MANIF_TIERS, TIER_POWER } from '../../src/sim/manif.js';
+import {
+  syncCortege, flagOrder, gameFlags, joinRecruit, chants, isChant, tierOf, MANIF_TIERS, TIER_POWER, CHANT_CREDITS,
+} from '../../src/sim/manif.js';
 import { loadContent } from '../../tools/content.mjs';
 import { checkLevel } from '../../src/content/rules.js';
 
@@ -166,52 +168,111 @@ test('force du nombre : plus la manif est grande, plus les tracts portent', () =
   assert.ok(hits >= 1 && Math.abs(hits - Math.round(hits)) < 1e-6, 'chaque tract enlève au boss un point multiplié par la force');
 });
 
-test('paliers : le premier passage scande un slogan et repousse les automates ; redescendre ne rejoue rien', () => {
-  const bundle = {
-    ...fixtureBundle(),
-    pancartes: [
-      { id: 'VUE', texte: 'VUE', credit: 'vue à Essai, 2026 — https://exemple.org', rarete: 0 },
-      { id: 'SCANDÉ', texte: 'SCANDÉ', credit: 'scandé à Essai, 2026 — https://exemple.org', rarete: 0 },
-    ],
-  };
-  assert.deepEqual(chants(bundle).map((p) => p.texte), ['SCANDÉ'], 'seuls les slogans scandés');
+const CHANTS = [
+  { id: 'VUE', texte: 'VUE', credit: 'vue à Essai, 2026 — https://exemple.org', rarete: 0 },
+  { id: 'SCANDÉ', texte: 'SCANDÉ', credit: 'scandé à Essai, 2026 — https://exemple.org', rarete: 0 },
+];
+const withChants = (pancartes = CHANTS) => ({ ...fixtureBundle(), pancartes });
+
+test('paliers : le premier passage scande un slogan ; redescendre puis repasser ne rejoue rien', () => {
+  const bundle = withChants();
+  assert.deepEqual(chants(bundle).map((p) => p.texte), ['SCANDÉ'], 'une pancarte « vue » n’est pas scandée');
   for (let i = 1; i < TIER_POWER.length; i++) assert.ok(TIER_POWER[i] > TIER_POWER[i - 1] && TIER_POWER[i] <= 5);
   assert.deepEqual(MANIF_TIERS.map(tierOf), [1, 2, 3]);
 
-  const game = settle(play(flat({
-    cortege: true, legende: { s: enemy('statue'), b: enemy('blinde') },
-    draw: (put, ground) => { put(ground, 10, 's'); put(ground, 20, 'b'); },
-  }), { bundle, invincible: true }));
-  const [statue, tank] = game.enemies;
-  const [x0, hp0] = [statue.x, statue.hp];
+  const game = settle(play(flat({ cortege: true }), { bundle, invincible: true }));
   assert.equal(game.tier, 0);
-
   game.addCrowd(95); // 105 : le premier palier
   let events = game.events.splice(0);
   assert.deepEqual(of(events, 'tier').map(({ level, up, first, text }) => ({ level, up, first, text })),
     [{ level: 1, up: true, first: true, text: 'SCANDÉ' }]);
-  assert.equal(game.power(), 2.2);
-  assert.equal(tank.kick, 0, 'un véhicule ne recule pas');
-  run(game, 30);
-  assert.ok(statue.x > x0 + 8, `l’automate devant recule (${(statue.x - x0).toFixed(1)} px)`);
-  assert.equal(statue.hp, hp0, 'un recul, pas des dégâts');
+  assert.equal(game.power(), TIER_POWER[1]);
 
   game.loseCrowd(10); // 95 : sous le palier
   events = game.events.splice(0);
   assert.deepEqual(of(events, 'tier').map(({ level, up, first }) => ({ level, up, first })), [{ level: 0, up: false, first: false }]);
-  assert.equal(game.power(), 1.5, 'le multiplicateur redescend');
+  assert.equal(game.power(), TIER_POWER[0], 'le multiplicateur redescend');
 
-  const x1 = statue.x;
   game.addCrowd(10); // de nouveau 105 : déjà atteint, seul le palier change
   events = game.events.splice(0);
   assert.deepEqual(of(events, 'tier').map(({ level, first, text }) => ({ level, first, text })), [{ level: 1, first: false, text: undefined }]);
-  run(game, 30);
-  assert.ok(Math.abs(statue.x - x1) < 1, 'pas de second recul');
 
   game.addCrowd(1000); // d'un coup au dernier palier : un seul moment, celui du palier atteint
   events = game.events.splice(0);
   assert.deepEqual(of(events, 'tier').map(({ level, first }) => ({ level, first })), [{ level: 3, first: true }]);
-  assert.equal(game.power(), 2.8);
+  assert.equal(game.power(), TIER_POWER[3]);
+});
+
+test('paliers : la manif de départ a son palier sans grand moment ; la mort du héros peut le faire redescendre', () => {
+  const start = play(flat({ cortege: true, manif: 150 }), { bundle: withChants() });
+  assert.equal(start.tier, 1);
+  assert.equal(start.tierBest, 1);
+  assert.deepEqual(of(start.events, 'tier'), [], 'pas de slogan au chargement');
+
+  const game = settle(play(flat({ cortege: true, manif: 105 }), { bundle: withChants() }));
+  game.events.splice(0);
+  game.killHero(); // sans son héros, 15 % de la manif se disperse : 105 → 89
+  const events = game.events.splice(0);
+  assert.ok(game.crowd < 100, `${game.crowd} manifestants`);
+  assert.deepEqual(of(events, 'tier').map(({ level, up, first }) => ({ level, up, first })), [{ level: 0, up: false, first: false }]);
+  assert.equal(game.power(), TIER_POWER[0]);
+});
+
+test('paliers : sans aucun slogan scandé dans le contenu, le palier passe quand même, sans texte', () => {
+  const game = settle(play(flat({ cortege: true }), { bundle: withChants([CHANTS[0]]), invincible: true }));
+  game.addCrowd(300);
+  const [tier] = of(game.events.splice(0), 'tier');
+  assert.deepEqual({ level: tier.level, first: tier.first, text: tier.text }, { level: 2, first: true, text: undefined });
+  assert.equal(game.power(), TIER_POWER[2]);
+});
+
+test('paliers : le recul pousse les automates à pied, jamais hors de leur plateforme ; le reste ne bouge pas', () => {
+  // `ground` : la rangée posée sur le sol. Une plateforme étroite (colonnes 9 à 11) avec un garde, une marche
+  // (colonnes 13 et 14) avec une statue fixe au bord du vide, un garde au sol, un drone en l'air.
+  const game = settle(play(flat({
+    cortege: true,
+    legende: { g: enemy('garde'), s: enemy('statue'), d: enemy('drone') },
+    draw: (put, ground) => {
+      put(ground, 6, 'g');
+      put(ground - 3, 9, 'AAA');
+      put(ground - 4, 10, 'g');
+      put(ground - 3, 13, 'AA');
+      put(ground - 4, 14, 's');
+      put(ground - 6, 8, 'd');
+    },
+  }), { bundle: withChants(), invincible: true }));
+  const guards = game.enemies.filter((e) => e.def.id === 'garde').sort((a, b) => b.y - a.y);
+  const [walker, perched] = guards;
+  const statue = game.enemies.find((e) => e.def.id === 'statue');
+  const drone = game.enemies.find((e) => e.def.id === 'drone');
+  const ledge = { x0: 9 * TILE, x1: 12 * TILE };
+  const before = { walker: walker.x, statue: [statue.x, statue.y], perchedY: perched.y, hp: walker.hp };
+
+  game.addCrowd(95); // 105 : le premier palier
+  assert.ok(walker.kick > 0, 'le garde au sol recule');
+  assert.equal(statue.kick, 0, 'une unité fixe ne recule pas');
+  assert.equal(drone.kick, 0, 'ce qui vole ne garde aucun recul en attente');
+  for (let i = 0; i < 60; i++) {
+    run(game, 1);
+    assert.ok(perched.x >= ledge.x0 - 0.01 && perched.x + perched.w <= ledge.x1 + 0.01, `le garde perché reste sur sa plateforme (${perched.x.toFixed(1)})`);
+  }
+  assert.ok(walker.x > before.walker + 8, `le garde au sol a reculé (${(walker.x - before.walker).toFixed(1)} px)`);
+  assert.equal(walker.hp, before.hp, 'un recul, pas des dégâts');
+  assert.equal(perched.y, before.perchedY, 'il n’est pas tombé');
+  assert.deepEqual([statue.x, statue.y], before.statue, 'la statue au bord du vide n’a pas bougé');
+  assert.equal(drone.kick, 0);
+});
+
+test('paliers : toutes les lignes de content/pancartes/ dont le crédit décrit un chant sont des slogans scandés', () => {
+  const { bundle } = loadContent();
+  const oral = /(^|[\s,])(scand|chant|repris|reprise|lanc|slogan|cri|entonn|hurl)/i;
+  const said = bundle.pancartes.filter((p) => oral.test(p.credit.split(' — ')[0].normalize()));
+  const kept = new Set(chants(bundle));
+  assert.deepEqual(said.filter((p) => !kept.has(p)).map((p) => `${p.texte} | ${p.credit}`), [], 'aucune n’est écartée');
+  for (const word of CHANT_CREDITS) {
+    assert.ok([...kept].some((p) => p.credit.normalize().toLowerCase().startsWith(`${word} `)), `« ${word} » sert à au moins une ligne`);
+  }
+  assert.ok(!isChant('vue à Paris, 2026'));
 });
 
 // ---------------------------------------------------------------- les lignes : une vie, et la manif qui pousse

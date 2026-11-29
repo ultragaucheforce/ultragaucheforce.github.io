@@ -113,29 +113,29 @@ test('la page perd la main : les doigts sont relâchés, comme les touches', () 
   finger('pointerup', 5, stick.x + 31, stick.y);
 });
 
-/** « Appui bref = saut utile » : au pouce, un appui sur le saut compte au moins 150 ms, 9 pas, dès le pas qui le lit. */
-const tapped = [[true, true], ...Array(8).fill([true, false]), [false, false]];
+/** « Appui bref = saut utile » : au pouce, un appui sur le saut compte au moins 10 pas (167 ms), depuis le décollage. */
+const tapped = [[true, true], ...Array(9).fill([true, false]), [false, false]];
 /** Les sauts des `n` prochaines lectures : [jump, jumpPressed] de chacune. */
 const jumps = (n = tapped.length) => Array.from({ length: n }, () => {
   const a = input.actions();
   return [a.jump, a.jumpPressed];
 });
 
-test('doigt posé puis levé sur SAUT entre deux lectures : le saut part, tenu 150 ms', () => {
+test('doigt posé puis levé sur SAUT entre deux lectures : le saut part, tenu 167 ms', () => {
   const jump = at('jump');
   finger('pointerdown', 6, jump.x, jump.y);
   finger('pointerup', 6, jump.x, jump.y);
   assert.deepEqual(jumps(), tapped);
 });
 
-test('manche poussé en haut puis relâché entre deux lectures : le saut part aussi, tenu 150 ms', () => {
+test('manche poussé en haut puis relâché entre deux lectures : le saut part aussi, tenu 167 ms', () => {
   finger('pointerdown', 7, stick.x, stick.y);
   finger('pointermove', 7, stick.x, stick.y - (ZONES.lift + 4));
   finger('pointerup', 7, stick.x, stick.y - (ZONES.lift + 4));
   assert.deepEqual(jumps(), tapped);
 });
 
-test('SAUT lu tenu à un pas, puis levé : tenu 150 ms aussi, comme un appui plus bref', () => {
+test('SAUT lu tenu à un pas, puis levé : tenu 167 ms aussi, comme un appui plus bref', () => {
   const jump = at('jump');
   finger('pointerdown', 11, jump.x, jump.y);
   const first = input.actions();
@@ -143,7 +143,7 @@ test('SAUT lu tenu à un pas, puis levé : tenu 150 ms aussi, comme un appui plu
   assert.deepEqual([[first.jump, first.jumpPressed], ...jumps(tapped.length - 1)], tapped);
 });
 
-test('SAUT tenu plus de 150 ms : le saut reste tenu tant que le doigt est posé, puis se relâche', () => {
+test('SAUT tenu plus de 167 ms : le saut reste tenu tant que le doigt est posé, puis se relâche', () => {
   const jump = at('jump');
   finger('pointerdown', 12, jump.x, jump.y);
   const held = jumps(15);
@@ -172,6 +172,59 @@ test('dans la partie : un tap bref sur SAUT, en courant au manche, passe un mure
   finger('pointerup', 13, stick.x + 30, stick.y);
   assert.ok(tapped);
   assert.ok(game.hero.x > wall + TILE, `il est passé (x = ${game.hero.x.toFixed(0)}, muret de ${wall} à ${wall + TILE})`);
+});
+
+/**
+ * Le bond d'un tap fait `before` pas avant que le héros, lâché de 40 px, ne touche le sol (`null` : tap au sol, posé).
+ * `press` fait le tap : au pouce sur SAUT, ou au clavier.
+ */
+function bondAfterTap(before, press) {
+  const game = settle(play(flat()));
+  const ground = game.hero.y;
+  input.release();
+  input.actions(game);
+  if (before !== null) {
+    game.hero.y -= 40;
+    game.hero.onGround = false;
+    // Une chute à blanc pour savoir à quel pas il se pose.
+    const dry = settle(play(flat()));
+    dry.hero.y -= 40;
+    dry.hero.onGround = false;
+    let land = 0;
+    while (!dry.hero.onGround) { dry.step({}); land++; }
+    for (let i = 0; i < land - before; i++) game.step(input.actions(game));
+  }
+  press();
+  let top = ground;
+  for (let i = 0; i < 90; i++) {
+    game.step(input.actions(game));
+    game.events.splice(0);
+    if (before === null || i >= before) top = Math.min(top, game.hero.y);
+  }
+  return ground - top;
+}
+const thumbTap = () => {
+  const jump = at('jump');
+  finger('pointerdown', 15, jump.x, jump.y);
+  finger('pointerup', 15, jump.x, jump.y);
+};
+
+test('un tap au pouce fait juste avant d’atterrir donne le même bond qu’au sol, à un pas près', () => {
+  const onGround = bondAfterTap(null, thumbTap);
+  // La simulation retient un saut demandé 0,12 s avant d'atterrir : jusqu'à 7 pas.
+  for (let k = 1; k <= 7; k++) {
+    const h = bondAfterTap(k, thumbTap);
+    assert.ok(Math.abs(h - onGround) <= 2.5, `tap ${k} pas avant d'atterrir : ${h.toFixed(1)} px, au sol ${onGround.toFixed(1)} px`);
+  }
+});
+
+test('au clavier, rien ne change : un tap avant d’atterrir garde sa mémoire de trois pas', () => {
+  const tapKey = () => {
+    key('keydown', 'Space');
+    key('keyup', 'Space');
+  };
+  const onGround = bondAfterTap(null, tapKey);
+  assert.ok(bondAfterTap(3, tapKey) < onGround - 5, 'tapé 3 pas avant d’atterrir, le saut est plus court qu’au sol');
 });
 
 test('au clavier, rien ne change : Espace tapée entre deux lectures tient trois pas', () => {

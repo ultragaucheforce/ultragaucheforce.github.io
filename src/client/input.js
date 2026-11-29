@@ -3,6 +3,8 @@
 
 import { hitsSolid } from '../sim/physics.js';
 import { TILE } from '../sim/world.js';
+import { FEEL } from '../sim/hero.js';
+import { DT } from '../sim/game.js';
 
 /** Touches par POSITION sur le clavier (identiques en AZERTY et QWERTY). */
 const KEYS = {
@@ -341,10 +343,16 @@ export function freshJump(sources, memo) {
 /** Un saut tapé puis relâché avant d'être lu reste tenu autant de pas (3 pas de 1/60 s : un appui de 50 ms). */
 const TAP_STEPS = 3;
 /**
- * Au pouce (SAUT, ou le manche poussé en haut), un appui sur le saut compte au moins autant de pas, à partir du premier
- * pas qui le lit : 9 pas de 1/60 s, 150 ms, les trois quarts du saut complet. Tenu plus longtemps, il saute plus haut.
+ * Au pouce (SAUT, ou le manche poussé en haut), un appui sur le saut compte au moins autant de pas, comptés depuis le
+ * décollage : 10 pas de 1/60 s, 167 ms, de quoi passer un muret de deux tuiles avec chaque héros, Dinos compris.
+ * Tenu plus longtemps, il saute plus haut.
  */
-const THUMB_STEPS = 9;
+const THUMB_STEPS = 10;
+/**
+ * Un tap fait en l'air juste avant d'atterrir est retenu par la simulation (`FEEL.buffer`) : le saut reste tenu en
+ * attendant le décollage, au plus autant de pas que cette mémoire, et ses `THUMB_STEPS` ne partent qu'avec lui.
+ */
+const TAKEOFF_STEPS = Math.ceil(FEEL.buffer / DT) + 1;
 
 export class Input {
   /** @param {HTMLElement} pad  la surface tactile : elle couvre tout l'écran de jeu */
@@ -366,7 +374,7 @@ export class Input {
     // Les appuis faits en jeu depuis la dernière lecture (`actions`), même déjà relâchés : un appui bref fait entre
     // deux images longues, ou pendant un arrêt sur image, n'est jamais perdu. `thumb` : le saut vient du pouce.
     // `hold` : les pas où le saut reste tenu.
-    this.taps = { jump: false, thumb: false, special: false, hold: 0 };
+    this.taps = { jump: false, thumb: false, special: false, hold: 0, wait: 0 };
     this.padWas = {}; // la manette à sa dernière lecture : ses nouveaux appuis sont notés (voir `gamepad`)
     // L'appareil dont on montre les touches : le dernier qui a servi.
     this.device = document.body.classList.contains('tactile') ? 'pouce' : 'clavier';
@@ -503,7 +511,7 @@ export class Input {
     }
     this.refreshTouch();
     // Un appui noté appartient au pas qui suit : un changement d'écran l'oublie, il ne part pas à la reprise.
-    this.taps = { jump: false, thumb: false, special: false, hold: 0 };
+    this.taps = { jump: false, thumb: false, special: false, hold: 0, wait: 0 };
   }
 
   /**
@@ -637,10 +645,26 @@ export class Input {
     const fresh = freshJump(sources, this.jumps);
     // Les appuis notés depuis la dernière lecture. Un saut déjà relâché reste tenu trois pas : la hauteur d'un appui
     // de 50 ms, pas un bond d'un seul pas. Encore tenu, il saute comme d'habitude. Au pouce, l'appui reste tenu au
-    // moins 150 ms dès le pas qui le lit, qu'il ait été bref ou à cheval sur un pas : tout tap fait le même bond.
+    // moins 167 ms depuis le décollage, qu'il ait été bref, à cheval sur un pas, ou fait en l'air juste avant
+    // d'atterrir : un tap au pouce fait le même bond (à un pas près), sauf s'il est coupé par une pause ou un carton.
     const { taps } = this;
     if (taps.jump && !sources.length) taps.hold = Math.max(taps.hold, TAP_STEPS);
-    if (taps.thumb) taps.hold = THUMB_STEPS;
+    if (taps.thumb) {
+      taps.hold = THUMB_STEPS;
+      taps.wait = game?.hero ? TAKEOFF_STEPS : 0;
+      taps.vy = game?.hero.vy ?? 0;
+    }
+    // En attendant le décollage, le compte ne part pas. Décollé au pas d'avant : la vitesse vient de passer vers le
+    // haut d'un coup, ce que la pesanteur ne fait jamais ; ce pas-là comptait déjà.
+    if (taps.wait > 0 && game?.hero) {
+      const { vy } = game.hero;
+      if (vy < 0 && vy < taps.vy - 1) taps.wait = 0;
+      else {
+        taps.wait--;
+        taps.hold = THUMB_STEPS;
+        taps.vy = vy;
+      }
+    }
     // Le pas où l'aide à la grimpe relâche le saut, pour rebondir contre le mur, il reste relâché.
     if (taps.hold > 0 && !this.climb.let) {
       out.jump = true;

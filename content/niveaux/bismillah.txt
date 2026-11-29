@@ -8,7 +8,7 @@ fiche: bismillah-meme
 boss: arnault
 fond: ville
 cortege: oui
-pv-boss: 270
+pv-boss: 300
 heros: zucman
 nasse.ennemi: robot-bouclier
 nasse.nombre: 3

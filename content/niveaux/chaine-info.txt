@@ -10,7 +10,7 @@ fiche: cnews-amendes-novembre-2024
 boss: bollore
 fond: ville
 cortege: oui
-pv-boss: 230
+pv-boss: 280
 manif: 5
 camarades: sniper
 manchette: La France Indigne

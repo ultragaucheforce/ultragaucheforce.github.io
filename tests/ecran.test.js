@@ -1,12 +1,12 @@
-// Un écran qui se lit : les notes passent une à une, les textes flottants ne s'empilent pas,
+// Un écran qui se lit : le héros se repère, les textes flottants ne s'empilent pas,
 // les pancartes du cortège ne clignotent pas, les petits textes restent lisibles sur téléphone.
 // Le rendu tourne ici sur un faux canevas : on vérifie ses décisions, pas ses pixels.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadContent } from '../tools/content.mjs';
-import { Crawl, alertTime, queueNote, readTime } from '../src/client/ui.js';
-import { signNote } from '../src/client/collection.js';
+import fs from 'node:fs';
+import { Crawl, Hud, alertTime } from '../src/client/ui.js';
 import { Game, DT } from '../src/sim/game.js';
 
 // ---------------------------------------------------------------- un faux canevas
@@ -54,38 +54,6 @@ const overlap = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.
  * l'a pas les place dans son ancien ordre : un test y échoue sur ce qu'il vérifie, pas sur une erreur.
  */
 const place = (r, fixed = [], cortege = []) => (r.placeTexts ? r.placeTexts(fixed, cortege) : (r.placeFloaters(fixed), r.raiseSigns(cortege)));
-
-// ---------------------------------------------------------------- notes de déblocage
-
-test('les notes attendent leur tour ; une rafale du même genre se replie en une seule', () => {
-  const notes = [];
-  queueNote(notes, { text: 'Pancarte commune débloquée : « A »', tone: 'rarete-0', group: 'pancartes' });
-  assert.equal(notes.length, 1);
-  assert.equal(notes[0].text, 'Pancarte commune débloquée : « A »', 'seule, elle garde son texte');
-  queueNote(notes, { text: 'Pancarte légendaire débloquée : « B »', tone: 'rarete-3', group: 'pancartes' });
-  queueNote(notes, { text: 'Pancarte rare débloquée : « C »', tone: 'rarete-1', group: 'pancartes' });
-  assert.equal(notes.length, 1);
-  assert.equal(notes[0].text, '3 pancartes débloquées', 'toutes les raretés se replient pareil');
-  assert.equal(notes[0].tone, 'rarete-3', 'le bord a la couleur de la plus rare');
-  queueNote(notes, { text: 'Débloqué : Ramasseur', group: 'cartes' });
-  queueNote(notes, { text: 'Débloqué : Défonceur', group: 'cartes' });
-  assert.deepEqual(notes.map((n) => n.text), ['3 pancartes débloquées', '2 cartes débloquées']);
-});
-
-test('une note reste le temps d’être lue, et un peu plus : d’autant plus longtemps que son texte est long', () => {
-  assert.equal(readTime('2 pancartes débloquées'), 3.75, 'une note courte : trois secondes trois quarts');
-  assert.equal(readTime('Débloqué : Bourdon'), 3.75);
-  const sign = 'Pancarte commune débloquée : « LA RETRAITE AVANT L’ARTHRITE, ET PLUS VITE QUE ÇA »';
-  assert.ok(readTime(sign) > 5.25, 'une pancarte longue : plus de cinq secondes');
-  assert.ok(readTime('Débloqué : Le capital et ses automates') > readTime('Débloqué : Bourdon'), 'plus long à lire, plus longtemps');
-  assert.equal(readTime('x'.repeat(400)), 8, 'jamais plus de huit secondes');
-  // Une pancarte s'écrit maintenant en entier : sa note, plus longue, reste plus longtemps que l'ancienne note coupée.
-  const longest = bundle.pancartes.reduce((a, b) => (b.texte.length > a.texte.length ? b : a));
-  const whole = signNote({ ...longest, rarete: 3 });
-  const cut = `Pancarte légendaire débloquée : « ${longest.texte.slice(0, 43).trimEnd()}… »`; // l'ancienne coupe à 44 signes
-  assert.ok(readTime(whole) > readTime(cut), `la pancarte entière : ${readTime(whole)} s, contre ${readTime(cut)} s coupée`);
-  assert.ok(readTime('Débloqué : Lance-pleurs') < 6, 'une note « Débloqué » ne change pas');
-});
 
 // ---------------------------------------------------------------- textes flottants
 
@@ -776,17 +744,16 @@ test('quand le HUD descend plus bas (puce passée à la ligne), le plafond desce
   assert.equal(r.ceiling(), 100 / r.ratio, 'sinon, SAFE_TOP au moins');
 });
 
-test('un gain, « +1 », « ON REPART D’ICI » ou un nom de spéciale n’est jamais évincé, même à plus de quatre : seul le slogan cède', () => {
+test('un gain, « ON REPART D’ICI » ou un nom de spéciale n’est jamais évincé, même à plus de quatre : seul le slogan cède', () => {
   const r = renderer();
   r.float({ x: 40, y: 100, text: 'TOUS ENSEMBLE', t: 1.6 }); // un slogan
   r.absorb([
     { type: 'recruit', x: 100, y: 150, n: 20 },
-    { type: 'heroCard', x: 200, y: 150 },
     { type: 'checkpoint', x: 300, y: 150 },
     { type: 'bubble', x: 360, y: 120, text: 'DÉCONSTRUCTION !' },
   ]);
   const by = (text) => r.floaters.find((f) => f.text === text);
-  for (const text of ['+ 20', '+1', '+ 10', 'ON REPART D’ICI', 'DÉCONSTRUCTION !']) assert.ok(by(text)?.t > 0.25, `${text} reste`);
+  for (const text of ['+ 20', '+ 10', 'ON REPART D’ICI', 'DÉCONSTRUCTION !']) assert.ok(by(text)?.t > 0.25, `${text} reste`);
   assert.ok(by('TOUS ENSEMBLE').t <= 0.25, 'le slogan s’efface');
 });
 
@@ -1235,4 +1202,266 @@ test('au pouce, la bulle du drone ne se pose pas dans la bande du panneau lu : e
   } finally {
     classList.contains = contains;
   }
+});
+
+// ---------------------------------------------------------------- le héros se repère
+
+// Valentin, 1er décembre 2026 : « Flèche et nom 2 s ». Au départ d'un niveau, à la fermeture du carton de libération
+// et à une reprise après une mort : une grande flèche qui rebondit et son nom, deux secondes de jeu.
+const { SPOT_TIME } = await import('../src/client/render.js');
+const CHANT_TIME_TEST = 2.4; // le temps d'antenne d'un slogan (`CHANT_TIME` dans render.js)
+
+/** Une partie de Millevaches, la caméra posée sur le héros comme au départ (`snap`). */
+function spotGame(ratio = 5 / 3) {
+  const game = new Game(bundle, 'millevaches', { seed: 7 });
+  const r = renderer(ratio);
+  r.snap(game);
+  r.camX = r.cam.x;
+  r.camY = r.cam.y;
+  return { game, r };
+}
+const nameWidth = (r, text) => {
+  r.tctx.font = `${r.fit(6)}px sans-serif`;
+  return r.tctx.measureText(text).width + 6;
+};
+/** La boîte du nom écrit (fond compris), et celle du héros tel qu'il est dessiné, à l'écran. */
+const nameBox = (r, { text, x, y }) => {
+  const w = nameWidth(r, text);
+  return { x0: x - w / 2, x1: x + w / 2, y0: y - 2, y1: y + r.fit(6) * 1.1 + 1 };
+};
+const heroBox = (r, hero) => {
+  const rows = r.heroRows(hero);
+  const half = Math.max(hero.w, ...rows.map((row) => row.length)) / 2;
+  const cx = hero.x + hero.w / 2 - r.camX;
+  return { x0: cx - half, x1: cx + half, y0: hero.y + hero.h - rows.length - r.camY, y1: hero.y + hero.h - r.camY };
+};
+
+test('au départ du niveau, la grande flèche et le nom du héros restent deux secondes de jeu, puis la flèche normale reprend', () => {
+  const { game, r } = spotGame();
+  assert.equal(SPOT_TIME, 2);
+  assert.equal(r.spotTime, SPOT_TIME, 'le départ (`snap`) la lance');
+  const spot = r.spotPlace(game.hero);
+  assert.equal(spot.name.text, game.hero.def.nom, 'le nom du HUD');
+  r.tick(1.9);
+  assert.ok(r.spotPlace(game.hero), 'encore là à 1,9 s');
+  r.tick(0.11);
+  assert.equal(r.spotPlace(game.hero), null, 'partie après 2 s');
+  r.demo = true;
+  r.snap(game);
+  assert.equal(r.spotPlace(game.hero), null, 'jamais dans la démo du menu');
+});
+
+test('une libération relance la grande flèche, sans « +1 » posé sur le héros', () => {
+  const { game, r } = spotGame();
+  r.tick(SPOT_TIME);
+  assert.equal(r.spotTime, 0);
+  const cage = game.props.find((p) => p.kind === 'cage');
+  game.rescue(cage);
+  const events = game.events.splice(0);
+  assert.ok(events.some((e) => e.type === 'heroCard'));
+  r.absorb(events);
+  assert.equal(r.spotTime, SPOT_TIME, 'la flèche attend la fermeture du carton : le temps ne court pas dessous');
+  assert.ok(!r.floaters.some((f) => f.text === '+1'), 'la pile du HUD montre la vie gagnée');
+  assert.equal(r.spotPlace(game.hero).name.text, game.hero.def.nom, 'le nom du camarade libéré');
+});
+
+test('une reprise après une mort relance la grande flèche, avec le nom du héros qui reprend', () => {
+  const { game, r } = spotGame();
+  const cage = game.props.find((p) => p.kind === 'cage');
+  game.rescue(cage); // deux héros dans la pile : la mort ramène le premier
+  r.tick(SPOT_TIME);
+  game.killHero();
+  let events = [];
+  for (let i = 0; i < 600 && game.hero.dead; i++) {
+    game.step({});
+    events = events.concat(game.events.splice(0));
+  }
+  assert.ok(!game.hero.dead && events.some((e) => e.type === 'respawn'), 'il a repris');
+  r.absorb(events);
+  assert.equal(r.spotTime, SPOT_TIME);
+  assert.equal(r.spotPlace(game.hero).name.text, bundle.heros[game.stack.at(-1)].nom);
+});
+
+test('le nom se lit au téléphone, ne sort pas de l’écran à gauche ni à droite, et ne passe pas sous le HUD', () => {
+  for (const ratio of [5 / 3, 3, 4]) {
+    const { game, r } = spotGame(ratio);
+    const { hero } = game;
+    assert.ok(r.fit(6) * ratio >= 11, `${r.fit(6) * ratio} px CSS`);
+    const w = nameWidth(r, hero.def.nom);
+    for (const camX of [hero.x - 2, hero.x + hero.w - r.viewW + 2]) { // le héros au bord gauche, puis au bord droit
+      r.camX = camX;
+      const { name } = r.spotPlace(hero);
+      assert.ok(name.x - w / 2 >= 0 && name.x + w / 2 <= r.viewW, `ratio ${ratio}, x ${name.x}`);
+    }
+    r.camX = r.cam.x;
+    r.camY = hero.y - 10; // la tête tout en haut de l'image, sous le HUD
+    const high = r.spotPlace(hero);
+    assert.ok(high.name.y >= r.ceiling(), 'à côté de lui, pas sous le HUD');
+    assert.ok(!overlap(nameBox(r, high.name), heroBox(r, hero)), 'à côté de lui, pas sur lui');
+    assert.equal(high.arrow, null, 'la flèche se cache : le nom suffit');
+    r.camY = r.cam.y;
+    assert.ok(r.spotPlace(hero).name.y >= r.ceiling(), 'à sa place, au-dessus de la flèche');
+  }
+});
+
+test('la grande flèche rebondit, sauf en « Effets réduits »', () => {
+  const { game, r } = spotGame();
+  const at = (clock) => {
+    r.clock = clock;
+    return r.spotPlace(game.hero).arrow;
+  };
+  assert.ok(new Set([0, 0.1, 0.2, 0.3].map(at)).size > 1, 'elle bouge');
+  r.reduced = true;
+  assert.equal(new Set([0, 0.1, 0.2, 0.3].map(at)).size, 1, 'immobile');
+});
+
+test('en jeu, plus aucune note de déblocage : ni file de notes au HUD, ni place pour elle dans la page', () => {
+  // Valentin, 1er décembre 2026 : « enlever la notification "nouvelle pancarte débloquée" ».
+  assert.equal('toast' in Hud.prototype, false);
+  assert.equal('pump' in Hud.prototype, false);
+  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(!page.includes('id="toasts"'));
+  const main = fs.readFileSync(new URL('../src/client/main.js', import.meta.url), 'utf8');
+  assert.ok(!/hud\.toast|débloquée :/.test(main));
+});
+
+// Les vues réelles, en pixels du jeu : 844 × 390 au pouce (dpr 2), 375 × 812 pivoté (dpr 2), 1280 × 800 au clavier.
+const VIEWS = {
+  'paysage-844': { ratio: 5 / 3, viewW: 507, viewH: 234, anchor: 0.58 },
+  'portrait-375': { ratio: 1.5, viewW: 542, viewH: 250, anchor: 0.58 },
+  'bureau-1280': { ratio: 4, viewW: 320, viewH: 200, anchor: 0.62 },
+};
+
+test('pendant un saut, le nom ne couvre jamais le héros, et ni lui ni la flèche n’entrent dans la bande du HUD', () => {
+  for (const [name, view] of Object.entries(VIEWS)) {
+    const { game, r } = spotGame(view.ratio);
+    Object.assign(r, view);
+    r.snap(game);
+    const { hero } = game;
+    let air = 0;
+    let side = 0;
+    let turns = 0;
+    let takeoffs = 0;
+    let was = { side: false, ground: true };
+    for (let i = 0; i < 120 && r.spotTime > 0; i++) { // les deux secondes, en sautant sans cesse
+      game.step({ jump: i % 40 < 20 });
+      game.events.length = 0;
+      r.follow(game);
+      r.tick(DT);
+      r.camX = r.cam.x;
+      r.camY = r.cam.y;
+      const spot = r.spotPlace(hero);
+      if (!spot) break;
+      if (!hero.onGround) air++;
+      if (was.ground && !hero.onGround) takeoffs++;
+      if (r.spotSide) side++;
+      if (r.spotSide !== was.side) turns++;
+      was = { side: r.spotSide, ground: hero.onGround };
+      assert.ok(!overlap(nameBox(r, spot.name), heroBox(r, hero)), `${name}, pas ${i} : le nom sur le héros`);
+      assert.ok(spot.name.y - 2 >= r.ceiling(), `${name}, pas ${i} : le nom dans la bande du HUD`);
+      assert.ok(spot.arrow === null || spot.arrow >= r.ceiling(), `${name}, pas ${i} : la flèche dans la bande du HUD`);
+    }
+    assert.ok(air > 20, `${name} : il a sauté (${air} pas en l’air)`);
+    assert.ok(turns <= 2 * takeoffs, `${name} : ${turns} changements de place pour ${takeoffs} sauts`);
+    if (name === 'paysage-844') assert.ok(side > 0, 'au téléphone, un saut fait passer le nom à côté');
+  }
+});
+
+test('passé à côté du héros, le nom n’en revient qu’avec une marge de quelques pixels : pas d’aller-retour', () => {
+  const { game, r } = spotGame();
+  const { hero } = game;
+  const above = () => Math.round(hero.y + hero.h - r.heroRows(hero).length - r.camY) - 18 - r.fit(6) * 1.1;
+  const at = (dy) => {
+    r.camY = r.cam.y + dy;
+    r.spotPlace(hero);
+    return r.spotSide;
+  };
+  let dy = 0;
+  // La caméra descend : le héros monte vers le HUD, jusqu'à ce que le nom n'ait plus la place au-dessus de lui.
+  for (r.camY = r.cam.y; above() - 2 >= r.ceiling() && dy < 400; r.camY = r.cam.y + ++dy);
+  assert.equal(at(dy), true, 'plus de place au-dessus : à côté');
+  assert.equal(at(dy - 1), true, 'un pixel plus bas : il reste à côté');
+  assert.equal(at(dy - 3), true, 'trois pixels : toujours');
+  assert.equal(at(dy - 8), false, 'huit pixels : il revient au-dessus');
+});
+
+/** Le hasard du rendu (secousse, particules) rejoué à l'identique : une suite de `Math.random` tirée de `seed`. */
+function withRandom(seed, run) {
+  const random = Math.random;
+  let x = seed >>> 0 || 1;
+  Math.random = () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+  try {
+    return run();
+  } finally {
+    Math.random = random;
+  }
+}
+const CHANT = 'NOUS SOMMES FORTES, NOUS SOMMES FIÈRES, D’ÊTRE FÉMINISTES, D’ÊTRE RADICALES ET EN COLÈRE';
+const SEEDS = 3; // vérifié aussi sur 100 suites de `Math.random`
+
+test('juste après une libération qui passe un palier, au sol et en saut : le slogan attend la fin de la grande flèche, puis s’affiche à sa place, en haut, sans en bouger', () => {
+  for (const view of ['paysage-844', 'bureau-1280']) {
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      withRandom(seed, () => {
+        const { game, r } = spotGame(VIEWS[view].ratio);
+        Object.assign(r, VIEWS[view]);
+        r.snap(game);
+        game.rescue(game.props.find((p) => p.kind === 'cage'));
+        r.absorb(game.events.splice(0));
+        const written = [];
+        const label = r.label.bind(r);
+        r.label = (text, x, y, opts = {}) => {
+          written.push({ text, x, y, box: r.textBox(text, x, y, opts.size ?? 6, opts.width ?? 0) });
+          return label(text, x, y, opts);
+        };
+        let waited = 0;
+        let sung = 0;
+        let place = null;
+        const where = `${view}, suite ${seed}`;
+        for (let i = 0; i < 360; i++) {
+          if (i === 0) {
+            r.absorb([{ type: 'tier', first: true, text: CHANT, x: game.hero.x, y: game.hero.y }, { type: 'recruit', x: game.hero.x + 20, y: game.hero.y, n: 50 }]);
+          }
+          game.step({ jump: i % 40 < 20 }); // il saute sans cesse, pendant la grande flèche et après
+          game.events.length = 0;
+          r.follow(game);
+          r.tick(DT);
+          written.length = 0;
+          r.draw(game, DT);
+          const chant = written.find((w) => w.text === CHANT);
+          if (r.chant && r.chant.shown === false) {
+            waited++;
+            assert.ok(r.spotTime > 0, `${where}, pas ${i} : il n’attend que la grande flèche`);
+          }
+          if (!chant) continue;
+          sung++;
+          const box = r.textBox(CHANT, chant.x, chant.y, 11, r.chantWidth(11));
+          place ??= { x: chant.x, y: chant.y };
+          assert.deepEqual({ x: chant.x, y: chant.y }, place, `${where}, pas ${i} : il ne change pas de place`);
+          assert.ok(box.y1 <= r.viewH * 0.55, `${where} : jamais sur les commandes du pouce`);
+          assert.equal(r.spotPlace(game.hero), null, `${where}, pas ${i} : affiché pendant la grande flèche, qu’il gênait`);
+          for (const g of written.filter((w) => /^\+ \d/.test(w.text))) assert.ok(!overlap(box, g.box), `${where}, pas ${i} : le slogan sur « ${g.text} »`);
+        }
+        assert.ok(waited > 0, `${where} : sa place gênait la grande flèche, il a attendu`);
+        assert.ok(sung * DT >= CHANT_TIME_TEST - 0.1, `${where} : affiché pour sa durée entière (${(sung * DT).toFixed(2)} s)`);
+      });
+    }
+  }
+});
+
+test('un slogan dont la place ne gêne ni la flèche, ni le nom, ni le héros s’affiche tout de suite ; sinon il attend, à la même place', () => {
+  const r = renderer(5 / 3);
+  Object.assign(r, VIEWS['paysage-844']);
+  r.chant = { text: CHANT, t: 2.4 };
+  const away = { box: { x0: 0, x1: 12, y0: 120, y1: 150 } }; // le héros tout au bord gauche, hors de la largeur du slogan
+  const first = r.chantPlace(away);
+  assert.ok(first, 'tout de suite');
+  r.chant = { text: CHANT, t: 2.4 };
+  const under = { box: { x0: 240, x1: 270, y0: 110, y1: 150 } }; // sous lui : un saut l'y monterait
+  assert.equal(r.chantPlace(under), null, 'il attend');
+  r.tick(1);
+  assert.equal(r.chant.t, 2.4, 'son temps ne court pas tant qu’il attend');
+  const after = r.chantPlace(null);
+  assert.deepEqual(after.y, first.y, 'puis s’affiche à sa place habituelle');
+  assert.ok(after.box.y1 <= r.viewH * 0.55, 'en haut, loin des commandes du pouce');
 });

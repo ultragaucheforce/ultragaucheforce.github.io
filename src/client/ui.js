@@ -14,7 +14,6 @@ import { injuryReport } from './blesses.js';
 import { PANIC_STEPS } from '../sim/game.js';
 import { makeRng } from '../sim/rng.js';
 import { TILE } from '../sim/world.js';
-import { SIGN_LINGER } from './render.js';
 
 const MENTION = 'Satire citoyenne, libre et collaborative.';
 const TURN_HINT = 2.2; // secondes du téléphone qui tourne sur le premier menu tenu debout (style.css : `tourne`)
@@ -35,8 +34,6 @@ const SCROLL_SLOW = 1.5; // en effets réduits : il défile quand même, deux fo
 const SCROLL_AFTER = 2.4; // secondes, au moins, pendant lesquelles le dernier mot d'une alerte reste à l'écran
 const REDUCED = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: false };
 const HYSTERIA = 2; // le cran où la chaîne ne lâche plus sa citation : plus de rotation
-// Une rafale de notes du même genre se replie en une seule : « 3 pancartes débloquées ».
-const FOLDS = { pancartes: 'pancartes débloquées', cartes: 'cartes débloquées' };
 const LINE_BAR_X = 260; // la barre de vie d'une ligne s'affiche quand le héros arrive à cette distance d'elle…
 const LINE_BAR_Y = 112; // …et à peu près à sa hauteur (distances fixes : la même sur tous les écrans)
 const LINE_BAR_EMPTY = 0.8; // secondes de jeu pendant lesquelles la barre d'une ligne qui vient de céder reste, vide
@@ -139,30 +136,6 @@ export class Crawl {
   lead() {
     return this.items.find((item) => item.x + item.w > this.offset) ?? this.items.at(-1) ?? null;
   }
-}
-
-/**
- * Secondes de jeu à l'écran pour une note : le temps de la lire, et un peu plus, d'autant plus long que le texte :
- * de 3,75 à 8 secondes. Une note de 71 signes au plus (« Débloqué : … ») reste sous 6 secondes ; celle d'une pancarte,
- * écrite en entier, peut aller jusqu'à 8.
- */
-export const readTime = (text) => Math.min(8, Math.max(3.75, 2.25 + text.length * 0.0525));
-
-/**
- * Range une note dans la file d'attente. Si une note du même genre (`group`) attend déjà, elles se replient
- * en une seule, « 2 pancartes débloquées », quelle que soit leur rareté ; le bord prend la couleur de la plus rare.
- */
-export function queueNote(notes, { text, tone = '', group = '' }) {
-  const waiting = group && notes.find((n) => n.group === group);
-  if (!waiting) {
-    notes.push({ text, tone, group, count: 1 });
-    return notes;
-  }
-  waiting.count++;
-  waiting.text = `${waiting.count} ${FOLDS[group]}`;
-  const rank = (t) => Number(/rarete-(\d)/.exec(t)?.[1] ?? -1);
-  if (rank(tone) > rank(waiting.tone)) waiting.tone = tone;
-  return notes;
 }
 
 /** « CC-BY-SA-3.0 » → « CC BY-SA 3.0 » : à l'écran, toutes les licences s'écrivent de la même façon. */
@@ -798,8 +771,6 @@ export class Hud {
     this.turn = 0;
     this.level = 0; // le cran de panique de la chaîne
     this.dark = false; // la régie cassée : écran noir, la chaîne se tait (voir `offAir`)
-    this.notes = []; // notes en attente : une seule à l'écran à la fois
-    this.note = null; // { el, until } : la note affichée, et jusqu'à quand (temps de jeu)
     this.onQuote = () => {}; // une vraie citation passe à l'antenne : la Collection la note
     this.device = 'clavier'; // l'appareil dont la puce de la spéciale montre la touche
     this.ask = null; // un panneau a demandé la spéciale (voir `askSpecial`)
@@ -809,7 +780,7 @@ export class Hud {
     this.quotes = Object.values(bundle.citations).filter((c) => c.categorie !== 'gauche');
   }
 
-  /** Nouvelle partie : le fil repart, sans alerte ni notification de la précédente. */
+  /** Nouvelle partie : le fil repart, sans alerte de la précédente. */
   reset() {
     this.last = '';
     this.shape = '';
@@ -824,11 +795,6 @@ export class Hud {
     this.quote = null;
     delete this.q('bandeau').dataset.alerte;
     delete this.q('bandeau').dataset.ecran;
-    this.notes = [];
-    this.note = null;
-    this.now = undefined;
-    this.signUntil = -1;
-    this.q('toasts').replaceChildren();
     this.restart();
   }
 
@@ -949,7 +915,6 @@ export class Hud {
   }
 
   update(game) {
-    this.pump(game.time, Boolean(game.sign)); // une consigne qui attend ne retient pas les notes : le panneau passe dessous
     this.offAir(game.offAir > 0);
     const { hero, boss } = game;
     const special = hero.def.speciale;
@@ -1095,41 +1060,5 @@ export class Hud {
       ...[...this.el.querySelectorAll('.bloc')].map(bottom));
     this.marks = { row, bar, band };
     return this.marks;
-  }
-
-  /**
-   * Une note : elles passent une à une, le temps d'être lues. `tone` : une classe (la rareté d'une pancarte).
-   * `group` (une clé de FOLDS) : si une note du même genre attend déjà, les deux se replient en « 2 pancartes débloquées ».
-   */
-  toast(text, tone = '', group = '') {
-    queueNote(this.notes, { text, tone, group });
-  }
-
-  /**
-   * Fait passer les notes, au temps de jeu `now` : rien ne défile pendant une pause ou un carton.
-   * Au pouce, un panneau d'aide (`sign`) s'affiche en haut, au même endroit : les notes l'attendent, et le temps
-   * de lecture de celle qui était là ne court pas.
-   */
-  pump(now, sign = false) {
-    const dt = Math.max(0, now - (this.now ?? now));
-    this.now = now;
-    if (sign) this.signUntil = now + SIGN_LINGER;
-    const wait = document.body.classList.contains('tactile') && now < (this.signUntil ?? -1);
-    this.q('toasts').classList.toggle('attend', wait);
-    if (wait) {
-      if (this.note) this.note.until += dt;
-      return;
-    }
-    if (this.note && now >= this.note.until) {
-      this.note.el.remove();
-      this.note = null;
-    }
-    if (this.note || !this.notes.length) return;
-    const next = this.notes.shift();
-    const el = h('p', { className: next.tone }, next.text);
-    // Une pancarte s'écrit en entier : sa note a sa place à elle, plus large, sous tout le HUD (voir style.css).
-    this.q('toasts').classList.toggle('pancarte', /\bpancarte\b/.test(next.tone));
-    this.q('toasts').append(el);
-    this.note = { el, until: now + readTime(next.text) };
   }
 }

@@ -373,21 +373,6 @@ body.tactile #hud-panique i { font-size: max(.68em, 11px); }
 body.sobre #bandeau *, body.sobre #bandeau.entre * { animation: none; }
 @media (prefers-reduced-motion: reduce) { #bandeau *, #bandeau.entre * { animation: none; } }
 
-/* Les notes : une à la fois, sous le HUD, à la même échelle que lui ; jamais sur la barre de vie du boss. */
-#toasts { position: absolute; left: 10px; top: 4.6em; z-index: 6; display: grid; justify-items: start; gap: 6px; max-width: min(34%, 360px); font-size: clamp(.75rem, 2.2vmin, 1.1rem); pointer-events: none; }
-body:not(.tactile) #hud:has(> #hud-boss:not([hidden])) ~ #toasts { top: max(6.6em, calc(var(--bas-hud, 0px) + 6px)); }
-/*
- * La note d'une pancarte dit son texte en entier, sur deux ou trois lignes : elle est plus large, et se pose sous tout le
- * HUD (`--bas-hud`, mesuré par main.js : le compteur de la manif, la barre de vie quand elle est là).
- */
-#toasts.pancarte { top: max(8px, calc(var(--bas-hud, 3.6em) + 6px)); max-width: min(46%, 470px); }
-body:not(.tactile) #hud:has(> #hud-boss:not([hidden])) ~ #toasts.pancarte { top: max(6.6em, calc(var(--bas-hud, 0px) + 6px)); }
-#toasts p.rarete-1 { border-left-color: var(--rare); }
-#toasts p.rarete-2 { border-left-color: var(--epique); }
-#toasts p.rarete-3 { border-left-color: var(--or); background: #4a3a0c; }
-body[data-ecran] #toasts { display: none; } /* un écran est ouvert : les notes ne passent pas dessous */
-#toasts p { margin: 0; padding: .45em .7em; background: var(--nuit); border-left: 5px solid var(--or); font: 700 .8rem/1.2 var(--texte); animation: bandeau-entre .25s; }
-
 /* Commandes tactiles : l'image remplit l'écran. Le manche naît où le pouce se pose ; à droite, chaque bouton répond dans un cercle à peine plus grand que son disque (ZONES dans input.js). */
 #tactile { display: none; }
 body.tactile.en-jeu #tactile { display: block; position: absolute; inset: 0; z-index: 5; }
@@ -409,7 +394,7 @@ body.tactile.en-jeu #tactile { display: block; position: absolute; inset: 0; z-i
 
 /*
  * Au pouce : les commandes sont en bas, l'action au milieu. Le bandeau devient un filet tout en haut de l'écran,
- * le HUD passe juste dessous, et les notes se rangent sur sa ligne, à gauche du bouton pause.
+ * le HUD passe juste dessous.
  */
 body.tactile { --haut-bandeau: clamp(22px, 6.4vmin, 30px); }
 body.tactile #bandeau { bottom: auto; top: 0; height: var(--haut-bandeau); font-size: calc(var(--haut-bandeau) * .5); padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); border-top: 0; border-bottom: .16em solid var(--filet); box-shadow: 0 .12em 0 var(--nuit); }
@@ -417,24 +402,10 @@ body.tactile #hud { top: var(--haut-bandeau); }
 body.tactile #hud .gauche { left: max(10px, env(safe-area-inset-left)); }
 body.tactile #hud .gauche { max-width: calc(100% - var(--hud-droite, 3.2em) - 20px - max(10px, env(safe-area-inset-left)) - max(10px, env(safe-area-inset-right))); }
 body.tactile #hud .droite { right: max(10px, env(safe-area-inset-right)); }
-body.tactile #toasts { left: auto; right: calc(max(10px, env(safe-area-inset-right)) + 3.2em); top: calc(var(--haut-bandeau) + 8px); justify-items: end; max-width: 44%; }
-body.tactile #toasts p { font-size: .72rem; padding: .35em .6em; }
-body.tactile #toasts.attend { visibility: hidden; } /* un panneau d'aide occupe le haut : la note attend (voir Hud.pump) */
 html.pivote body.tactile #bandeau { padding: 0 env(safe-area-inset-bottom) 0 env(safe-area-inset-top); }
 html.pivote body.tactile #hud .gauche { left: max(10px, env(safe-area-inset-top)); }
 html.pivote body.tactile #hud .gauche { max-width: calc(100% - var(--hud-droite, 3.2em) - 20px - max(10px, env(safe-area-inset-top)) - max(10px, env(safe-area-inset-bottom))); }
 html.pivote body.tactile #hud .droite { right: max(10px, env(safe-area-inset-bottom)); }
-html.pivote body.tactile #toasts { right: calc(max(10px, env(safe-area-inset-bottom)) + 3.2em); }
-/* En essai, le retour à l'édition s'ajoute à côté de la pause : les notes s'arrêtent avant lui (`--hud-droite`, mesuré). */
-body.tactile.essai #toasts { right: calc(max(10px, env(safe-area-inset-right)) + var(--hud-droite, 3.2em) + 8px); max-width: calc(52% - var(--hud-droite, 3.2em)); }
-html.pivote body.tactile.essai #toasts { right: calc(max(10px, env(safe-area-inset-bottom)) + var(--hud-droite, 3.2em) + 8px); }
-/*
- * Au pouce, la note d'une pancarte, sur deux ou trois lignes, ne tient pas sur la ligne du HUD ; quand une barre de vie
- * est là, aucune note n'y tient. Elle se pose alors à gauche, sous tout le HUD (barre comprise), au-dessus du manche ; ni
- * sur la barre, ni sur SPÉ, et jamais coupée. Le jeu écrit autour d'elle (`Renderer.noteBox`).
- */
-body.tactile #toasts.pancarte, body.tactile.essai #toasts.pancarte, body.tactile #hud:has(> #hud-boss:not([hidden])) ~ #toasts { left: max(10px, env(safe-area-inset-left)); right: auto; top: max(calc(var(--haut-bandeau) + 8px), calc(var(--bas-hud, 0px) + 6px)); justify-items: start; max-width: min(56%, 460px); }
-html.pivote body.tactile #toasts.pancarte, html.pivote body.tactile #hud:has(> #hud-boss:not([hidden])) ~ #toasts { left: max(10px, env(safe-area-inset-top)); }
 
 /* ------------------------------------------------------------------ écrans */
 
@@ -860,7 +831,7 @@ html.pivote #radio.bloquee.en-marge { right: max(10px, env(safe-area-inset-botto
 #radio.bloquee.partie.cache > :not(.relance), #radio.bloquee.en-haut > :not(.relance) { position: absolute; left: -9999px; visibility: hidden; }
 #radio.bloquee.partie.cache .relance, #radio.bloquee.en-haut .relance { margin: 0; width: auto; font-size: .7rem; padding: .45em .7em; }
 html.pivote #radio.bloquee.partie.cache, html.pivote #radio.bloquee.en-haut { right: calc(max(10px, env(safe-area-inset-bottom)) + 44px); }
-/* Au pouce, la ligne de la pause porte les notes : le bouton passe dessous, à la taille du bouton pause (mesuré par music.js). */
+/* Au pouce, le bouton passe sous la pause, à la taille du bouton pause (mesuré par music.js). */
 body.tactile #radio.bloquee.partie.cache { right: var(--radio-droite, 10px); top: var(--radio-sous-pause, 64px); }
 body.tactile #radio.bloquee.partie.cache .relance { font-size: var(--radio-police, .75rem); line-height: 1; padding: .35em .5em; }
 body.tactile #radio.bloquee.partie.cache .relance :is(.mot, .suite) { display: none; }
@@ -1041,7 +1012,7 @@ html.bas .carte-ouverte.partage .pied { flex-direction: column; margin-top: 0; }
 .pancarte-levee .manche { width: 8px; height: 26px; margin-top: -3px; background: linear-gradient(to right, #a0623a 0 50%, #6b3a2a 50%); border: 1px solid #c98f5a; border-top: 0; }
 /* Le lieu ne fait pas la largeur de la pancarte (`contain`) : il se replie sous elle, sur la largeur du carton. */
 .pancarte-levee .lieu { contain: inline-size; width: 100%; min-width: 8em; margin-top: 4px; font: 700 .74rem/1.2 var(--texte); color: var(--papier); opacity: .9; text-align: center; overflow-wrap: break-word; }
-/* La rareté : des étoiles collées au coin, à la couleur de la rareté (comme la note de déblocage en jeu). */
+/* La rareté : des étoiles collées au coin, à la couleur de la rareté. */
 .carton-pancarte .etoiles { position: absolute; top: -.7em; right: -.6em; padding: .2em .4em; font: 900 .72rem/1 var(--titre); letter-spacing: 0; color: var(--blanc); background: var(--rare); border: 2px solid var(--nuit); transform: rotate(8deg); }
 .pancarte-levee.rarete-2 .etoiles { background: var(--epique); }
 .pancarte-levee.rarete-3 .etoiles { background: var(--or); color: var(--nuit); box-shadow: 0 0 10px var(--or); }

@@ -70,6 +70,10 @@ const FALL = { from: 200, look: 0.25 }; // en chute (px/s), la vue descend jusqu
 const SHIFT_STEP = 6; // ce décalage de la cible (dernier appui, chute) change de 6 px par pas au plus : la vue ne part ni ne s'arrête d'un coup
 const KETTLE_SIZE = 10; // le décompte de la nasse, en pixels du jeu : il se lit de loin
 const KETTLE_LAST = 5; // les dernières secondes du décompte passent à l'or
+// Valentin, 1er décembre 2026 : « Flèche et nom 2 s ». Au départ d'un niveau, après un changement de héros et à une
+// reprise, pendant SPOT_TIME secondes de jeu : une flèche deux fois plus grande, qui rebondit, et son nom au-dessus.
+export const SPOT_TIME = 2;
+const SPOT_NAME = 6; // le nom, en pixels du jeu (au moins MIN_TEXT pixels CSS à l'écran, voir `fit`)
 const overlaps = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 // Le boss vaincu, un automate à pied près de qui passe le héros émet de petits cœurs, rouges et violets (voir `love`).
 const LOVE_NEAR = { x: 36, y: 24 }; // à cette distance du héros, au plus (de centre à centre, de pieds à pieds)
@@ -124,10 +128,7 @@ export class Renderer {
     this.ratio = 3; // pixels CSS par pixel du monde (3 sur ordinateur, 5/3 sur téléphone)
     this.hudBottom = 0; // où descend le HUD, en pixels CSS depuis le haut (main.js le mesure)
     this.floorBand = 0; // la hauteur du bandeau quand il est en bas de l'image, en pixels CSS (main.js le mesure)
-    // La note de déblocage à l'écran, en pixels du jeu : { x0, x1, y0, y1 } (main.js la mesure), null sans note.
-    // Rien de ce que le jeu écrit ne passe dessous : sa boîte est réservée, comme le panneau lu.
-    this.noteBox = null;
-    this.boardShift = { text: '', dy: 0 }; // le panneau lu, descendu sous la note : il y reste tant qu'il est à l'écran
+    this.boardText = ''; // le panneau lu à l'image d'avant : un nouveau panneau descend en place
     this.groups = new Map(); // à chaque image, où chaque genre de texte a déjà été écrit pour un groupe d'unités (`first`)
     this.lastSlogan = -Infinity;
     this.propSay = new WeakMap(); // accessoire en entier dans l'image → son étiquette est-elle écrite (muette → écrite, jamais l'inverse)
@@ -148,6 +149,7 @@ export class Renderer {
     this.hurt = null; // { t, hp, max } : le héros vient d'être touché (ce qu'il lui reste s'affiche au-dessus de lui)
     this.edge = 0; // liseré rouge autour de l'image quand le héros est touché
     this.crowded = 0; // le repère au-dessus du héros, au milieu de la manif : de 0 (absent) à 1
+    this.spotTime = 0; // secondes de jeu qui restent à la grande flèche et au nom du héros (`SPOT_TIME`, voir `spotlight`)
     this.lastParry = -1;
     this.watch = new WeakMap(); // état précédent de chaque unité, pour le « ! » quand elle repère le héros
     this.shake = 0;
@@ -187,8 +189,9 @@ export class Renderer {
     this.ctx.imageSmoothingEnabled = false;
   }
 
-  /** Place la caméra directement sur le héros (début de niveau, reprise). */
+  /** Place la caméra directement sur le héros (début de niveau, reprise) ; la grande flèche le montre (`spotlight`). */
   snap(game) {
+    this.spotTime = SPOT_TIME;
     this.particles = [];
     this.floaters = [];
     this.runners = [];
@@ -284,12 +287,13 @@ export class Renderer {
         this.burst(e.x, e.y, '#f6c21c', 10, 80);
         this.burst(e.x, e.y, '#e43b44', 8, 60);
       } else if (e.type === 'heroCard' && e.x !== undefined) {
-        // Un camarade libéré : une vie de plus, comme dans Broforce.
-        this.float({ x: e.x, y: e.y - 10, text: '+1', t: 2.4, color: '#f6c21c', size: 20, gain: true });
+        // Un camarade libéré : une vie de plus (la pile du HUD la montre), et c'est lui qu'on joue. Rien ne s'écrit sur
+        // lui : à la fermeture du carton, la grande flèche et son nom le montrent.
+        this.spotTime = SPOT_TIME;
         this.burst(e.x, e.y, '#f6c21c', 14, 90);
       } else if (e.type === 'overrun') {
         // La ligne cède, sa vie à zéro : le cri, des confettis, et elle s'ouvre (voir `opening`).
-        // Au pouce, le haut de l'image est aux notes de déblocage : tout se dit au pied de la ligne, sans monter.
+        // Au pouce, tout se dit au pied de la ligne, sans monter.
         const low = this.thumbs && e.feet;
         this.float({ x: e.x, y: low ? e.feet + 18 : e.y - 22, rise: low ? 0 : 14, text: 'ON EST LÀ !', t: 2.2, color: '#f6c21c', size: 12, keep: true }); // « On est là, même si Macron le veut pas »
         this.rings.push({ x: e.x, y: e.y + 10, t: 0.3, color: '#f6c21c' });
@@ -303,6 +307,7 @@ export class Renderer {
         this.float({ x: e.x + TILE / 2, y: e.y - 28, text: 'ON REPART D’ICI', t: 2.2, color: '#f4f4f4', size: 8, lead: true });
         this.burst(e.x + TILE / 2, e.y, '#f6c21c', 10, 70);
       } else if (e.type === 'respawn') {
+        this.spotTime = SPOT_TIME; // le héros d'avant reprend : la grande flèche le montre
         this.hurt = null;
         this.rest = null; // reposé au point de reprise sans `snap` : le dernier appui d'avant la chute ne vaut plus
       } else if (e.type === 'hurt') {
@@ -385,6 +390,7 @@ export class Renderer {
 
   tick(dt) {
     this.clock += dt;
+    this.spotTime = Math.max(0, this.spotTime - dt);
     this.shake = Math.max(0, this.shake - dt * 22);
     if (this.chant && (this.chant.t -= dt) <= 0) this.chant = null;
     for (const p of this.particles) {
@@ -457,8 +463,6 @@ export class Renderer {
     // aucun ne recouvre l'autre, et les pancartes du cortège passent autour.
     const board = this.signBoard(game, dt);
     if (board) this.boxes.push(board.box);
-    const note = this.noteBox;
-    if (note) this.boxes.push(note);
     this.placeTags(game.props.map((p) => this.prop(p)).filter(Boolean), game.props);
     const gains = this.boxes.length;
     for (const r of game.recruits || []) this.recruit(r);
@@ -468,8 +472,7 @@ export class Renderer {
       .sort((a, b) => warns(b) - warns(a) || Math.abs(a.x - game.hero.x) - Math.abs(b.x - game.hero.x))[0];
     // Rien ne la recouvre : ni texte flottant, ni pancarte du cortège.
     this.voice = talker ? this.textBox(talker.bubble.text, talker.x + talker.w / 2 - cx, talker.y - 10 - cy, 5.5, 80) : null;
-    // Sous la note de déblocage, la voix descend juste sous elle.
-    this.voiceDy = this.voice && note && overlaps(this.voice, note) ? note.y1 + 2 - this.voice.y0 : 0;
+    this.voiceDy = 0;
     // Au pouce, tant que le panneau lu est à l'écran, la voix (la bulle du drone) ne se pose pas dans sa bande : elle
     // passe dessous, comme la bulle du boss.
     const band = board && this.voice && document.body.classList.contains('tactile') ? board.box : null;
@@ -485,13 +488,18 @@ export class Renderer {
     if (countdown) this.boxes.push(countdown.box);
     const fixed = this.boxes.slice(gains); // gains des recrues, voix, coups : les textes flottants passent autour
     if (board) fixed.push(board.box); // et autour du panneau lu
-    if (note) fixed.push(note); // et de la note de déblocage
     // Le héros se lit au premier coup d'œil : aucune pancarte ne se lève devant lui ni juste au-dessus de sa tête.
     const { hero } = game;
     // Sa place se compte comme il est dessiné : par rapport à la caméra qui le suit (`camX`, `camY`).
     const heroBox = hero.dead ? null
       : { x0: hero.x - 3 - this.camX, x1: hero.x + hero.w + 3 - this.camX, y0: hero.y - 8 - this.camY, y1: hero.y + hero.h - this.camY };
     if (heroBox) this.boxes.push(heroBox);
+    // Sa grande flèche et son nom, le temps qu'ils sont là : rien ne s'écrit dessus, ni texte flottant ni pancarte.
+    const spot = this.spotPlace(hero);
+    if (spot) {
+      this.boxes.push(spot.box);
+      fixed.push(spot.box);
+    }
     this.placeTexts(fixed, game.cortege);
     game.cortege.forEach((m, i) => this.marcher(m, i));
     // La manif autour de lui : le repère au-dessus du héros apparaît, puis s'efface quand il en sort.
@@ -541,7 +549,7 @@ export class Renderer {
     const width = this.viewW * 0.8 / (this.fit(size) / size);
     const rows = this.textBox(chant.text, 0, 0, size, width).lines;
     const lh = this.fit(size) * 1.1;
-    const top = Math.max(this.ceiling(), this.noteBox ? this.noteBox.y1 : 0) + 4; // sous le HUD et la note de déblocage
+    const top = this.ceiling() + 4; // sous le HUD
     const y = Math.max(top + (rows - 1) * lh, this.viewH * 0.3);
     this.label(chant.text, this.viewW / 2, y, { size, width, color: '#f6c21c', alpha: Math.min(1, chant.t / 0.4) });
   }
@@ -639,27 +647,13 @@ export class Renderer {
     const width = tuto ? Math.min(TUTO_SIGN.width, this.viewW - 16) : 190;
     const lines = this.wrap(text, size, width).length;
     let y = this.signTop + (lines - 1) * size * 1.1;
-    // Une note de déblocage à sa place (au clavier, en haut à gauche) : le panneau passe dessous, et y reste tant qu'il
-    // est à l'écran. Au pouce, c'est la note qui attend que le panneau soit passé (`Hud.pump`).
-    if (this.boardShift.text !== this.sign.text) {
-      this.boardShift = { text: this.sign.text, dy: 0 };
+    if (this.boardText !== this.sign.text) {
+      this.boardText = this.sign.text;
       this.boardIn = this.reduced ? 1 : 0; // un nouveau panneau : il descend en place
     }
     this.boardIn = Math.min(1, this.boardIn + dt / TUTO_SIGN.enter);
-    let x = this.viewW / 2;
-    let wrapAt = width;
-    const box = this.textBox(text, x, y, size, width);
-    const note = this.noteBox;
-    if (note && overlaps({ ...box, y0: box.y0 + this.boardShift.dy, y1: box.y1 + this.boardShift.dy }, note)) {
-      // Le panneau du tuto se range à droite de la note s'il y tient, à sa hauteur : il ne descend pas sur l'action.
-      const room = this.viewW - 4 - (note.x1 + 4);
-      const side = tuto && !this.boardShift.dy && this.textBox(text, 0, y, size, room - 8);
-      if (side && side.lines === box.lines && side.x1 - side.x0 <= room) {
-        x = note.x1 + 4 + room / 2;
-        wrapAt = room - 8;
-      } else this.boardShift.dy = Math.max(this.boardShift.dy, note.y1 + 3 - box.y0);
-    }
-    y += this.boardShift.dy;
+    const x = this.viewW / 2;
+    const wrapAt = width;
     // Jamais sur le héros : le panneau du tuto passe sous lui (sinon au-dessus) s'il y reste, pas pour un saut (`dodge`).
     const { hero } = game;
     if (tuto) {
@@ -866,39 +860,80 @@ export class Renderer {
     return (Math.floor(time * rate) % 2 ? sprites.marche2 : sprites.marche1) || sprites.marche1 || sprites.repos;
   }
 
+  /** Le dessin du héros à cette image : saut, marche ou repos. */
+  heroRows(h) {
+    const s = h.def.sprites;
+    return h.anim === 'saut' ? s.saut || s.marche1 || s.repos : this.frames(s, h.anim === 'marche', h.animTime);
+  }
+
   hero(h) {
     if (h.dead) return;
-    const s = h.def.sprites;
-    const rows = h.anim === 'saut' ? s.saut || s.marche1 || s.repos : this.frames(s, h.anim === 'marche', h.animTime);
+    const rows = this.heroRows(h);
     for (const c of h.clones || []) this.actor(c, rows, { flip: c.facing < 0, alpha: 0.55, followed: true });
     // Touché : blanc un instant, puis il pâlit et revient, lentement, tant qu'il ne craint rien. Il ne disparaît jamais.
     // Effets réduits : il reste pâle, sans clignoter, et ne sursaute pas.
+    // Pendant sa grande flèche (`spotPlace`), il est dessiné plein : sa protection reste, seul le dessin change.
     const safe = h.flash <= 0 && h.invuln > 0;
-    const pale = safe && (this.reduced || Math.floor(this.clock * 7) % 2);
+    const spot = this.spotPlace(h);
+    const pale = safe && !spot && (this.reduced || Math.floor(this.clock * 7) % 2);
     // Et son dessin recule de quelques pixels, à l'opposé du coup, avec un petit sursaut, le temps d'un quart de seconde.
     const jolt = this.hurt && !this.reduced ? Math.max(0, this.hurt.t - 0.95) / 0.25 : 0;
     const dx = Math.round((this.hurt?.dir || 0) * 4 * jolt);
     const dy = -Math.round(3 * Math.sin(jolt * Math.PI));
     this.actor(h, rows, { flash: h.flash > 0, alpha: pale ? (this.reduced ? 0.6 : 0.4) : 1, dx, dy, followed: true });
-    if (this.hurt) this.pips(h, rows.length);
+    if (spot) this.spotlight(h, spot);
+    else if (this.hurt) this.pips(h, rows.length);
     else if (this.crowded > 0 && !this.demo) this.marker(h, rows.length);
   }
 
-  /** Au milieu de la manif, une petite flèche d'or au-dessus de la tête du héros : c'est lui. */
-  marker(h, height) {
+  /**
+   * Au milieu de la manif, une petite flèche d'or au-dessus de la tête du héros : c'est lui. `k` : sa taille (2 : deux
+   * fois plus grande), `top` : le haut de la flèche à l'écran, à la place de juste au-dessus de la tête.
+   */
+  marker(h, height, { k = 1, top = null, alpha = this.crowded } = {}) {
     const { ctx } = this;
-    const x = Math.round(h.x + h.w / 2 - this.camX);
-    const y = Math.round(h.y + h.h - height - 6 - this.camY);
-    ctx.globalAlpha = this.crowded;
+    const x = Math.round(h.x + h.w / 2 - this.camX) - Math.floor(k / 2);
+    const y = top ?? Math.round(h.y + h.h - height - 6 - this.camY);
+    const px = (dx, dy, w, hh) => ctx.fillRect(x + dx * k, y + dy * k, w * k, hh * k);
+    ctx.globalAlpha = alpha;
     ctx.fillStyle = '#1a1c2c';
-    ctx.fillRect(x - 3, y - 1, 7, 3);
-    ctx.fillRect(x - 2, y + 2, 5, 1);
-    ctx.fillRect(x - 1, y + 3, 3, 1);
+    px(-3, -1, 7, 3);
+    px(-2, 2, 5, 1);
+    px(-1, 3, 3, 1);
     ctx.fillStyle = '#f6c21c';
-    ctx.fillRect(x - 2, y, 5, 1);
-    ctx.fillRect(x - 1, y + 1, 3, 1);
-    ctx.fillRect(x, y + 2, 1, 1);
+    px(-2, 0, 5, 1);
+    px(-1, 1, 3, 1);
+    px(0, 2, 1, 1);
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * Où se posent la grande flèche et le nom du héros, tant qu'ils sont là (`spotTime`), en pixels de l'écran : la flèche
+   * rebondit au-dessus de sa tête (pas en « Effets réduits »), le nom au-dessus d'elle, jamais hors de l'image à gauche
+   * ou à droite, ni sous le HUD : sans place au-dessus, il passe sous ses pieds (sous le HUD au plus haut). Rend { arrow, name, box }, ou null.
+   */
+  spotPlace(h) {
+    if (this.spotTime <= 0 || this.demo || !h || h.dead) return null;
+    const head = Math.round(h.y + h.h - this.heroRows(h).length - this.camY);
+    const feet = Math.round(h.y + h.h - this.camY);
+    const bounce = this.reduced ? 0 : Math.round(3 * Math.abs(Math.sin(this.clock * 7)));
+    const arrow = head - 12 - bounce; // la flèche fait 10 pixels de haut, contour compris, et 2 de plus la séparent de la tête
+    const size = this.fit(SPOT_NAME);
+    this.tctx.font = `${size}px ${FONT}`;
+    const w = this.tctx.measureText(h.def.nom).width + 6;
+    const cx = Math.round(h.x + h.w / 2 - this.camX);
+    const x = Math.min(this.viewW - w / 2 - 2, Math.max(w / 2 + 2, cx));
+    const lh = size * 1.1;
+    let y = head - 18 - lh; // au-dessus de la flèche à son plus haut (15 pixels au-dessus de la tête)
+    if (y - 2 < this.ceiling()) y = Math.max(feet + 4, this.ceiling() + 2);
+    const box = { x0: Math.min(x - w / 2, cx - 8) - 1, x1: Math.max(x + w / 2, cx + 8) + 1, y0: Math.min(y, arrow) - 3, y1: Math.max(y + lh + 2, head) };
+    return { arrow, name: { text: h.def.nom, x, y }, box };
+  }
+
+  /** La grande flèche et le nom du héros (`spotPlace`). */
+  spotlight(h, spot) {
+    this.marker(h, 0, { k: 2, top: spot.arrow + 2, alpha: 1 });
+    this.label(spot.name.text, spot.name.x, spot.name.y, { size: SPOT_NAME, color: '#f4f4f4', bg: '#1a1c2c' });
   }
 
   /** Ce qu'il reste au héros qui vient d'être touché : un carré par coup encaissable, le dernier perdu clignote. */
@@ -1865,7 +1900,6 @@ export class Renderer {
       const voice = this.voice;
       const rises = (f.rise ?? 14) > 0;
       if (voice && rises && !f.edge && box.x0 < voice.x1 && box.x1 > voice.x0 && box.y0 < voice.y1 && box.y1 > voice.y0) shift(f, box, voice.y0 - 1 - box.y1);
-      if (this.noteBox && overlaps(box, this.noteBox)) shift(f, box, this.noteBox.y1 + 1 - box.y0); // sous la note de déblocage
       // Sous la bande du HUD, même au pied d'une ligne perchée tout en haut : il descend juste sous elle, sans en couvrir un autre.
       if (box.y0 < ceiling) {
         shift(f, box, ceiling - box.y0);

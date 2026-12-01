@@ -1223,6 +1223,17 @@ const nameWidth = (r, text) => {
   r.tctx.font = `${r.fit(6)}px sans-serif`;
   return r.tctx.measureText(text).width + 6;
 };
+/** La boîte du nom écrit (fond compris), et celle du héros tel qu'il est dessiné, à l'écran. */
+const nameBox = (r, { text, x, y }) => {
+  const w = nameWidth(r, text);
+  return { x0: x - w / 2, x1: x + w / 2, y0: y - 2, y1: y + r.fit(6) * 1.1 + 1 };
+};
+const heroBox = (r, hero) => {
+  const rows = r.heroRows(hero);
+  const half = Math.max(hero.w, ...rows.map((row) => row.length)) / 2;
+  const cx = hero.x + hero.w / 2 - r.camX;
+  return { x0: cx - half, x1: cx + half, y0: hero.y + hero.h - rows.length - r.camY, y1: hero.y + hero.h - r.camY };
+};
 
 test('au départ du niveau, la grande flèche et le nom du héros restent deux secondes de jeu, puis la flèche normale reprend', () => {
   const { game, r } = spotGame();
@@ -1284,7 +1295,9 @@ test('le nom se lit au téléphone, ne sort pas de l’écran à gauche ni à dr
     r.camX = r.cam.x;
     r.camY = hero.y - 10; // la tête tout en haut de l'image, sous le HUD
     const high = r.spotPlace(hero);
-    assert.equal(high.name.y, r.ceiling() + 2, 'collé sous le HUD, pas dessous');
+    assert.ok(high.name.y >= r.ceiling(), 'à côté de lui, pas sous le HUD');
+    assert.ok(!overlap(nameBox(r, high.name), heroBox(r, hero)), 'à côté de lui, pas sur lui');
+    assert.equal(high.arrow, null, 'la flèche se cache : le nom suffit');
     r.camY = r.cam.y;
     assert.ok(r.spotPlace(hero).name.y >= r.ceiling(), 'à sa place, au-dessus de la flèche');
   }
@@ -1311,12 +1324,25 @@ test('en jeu, plus aucune note de déblocage : ni file de notes au HUD, ni place
   assert.ok(!/hud\.toast|débloquée :/.test(main));
 });
 
-test('pendant un saut, le nom ne change jamais de côté : au-dessus du héros, ou collé sous le HUD', () => {
-  for (const ratio of [5 / 3, 3]) {
-    const { game, r } = spotGame(ratio);
+// Les vues réelles, en pixels du jeu : 844 × 390 au pouce (dpr 2), 375 × 812 pivoté (dpr 2), 1280 × 800 au clavier.
+const VIEWS = {
+  'paysage-844': { ratio: 5 / 3, viewW: 507, viewH: 234, anchor: 0.58 },
+  'portrait-375': { ratio: 1.5, viewW: 542, viewH: 250, anchor: 0.58 },
+  'bureau-1280': { ratio: 4, viewW: 320, viewH: 200, anchor: 0.62 },
+};
+
+test('pendant un saut, le nom ne couvre jamais le héros, et ni lui ni la flèche n’entrent dans la bande du HUD', () => {
+  for (const [name, view] of Object.entries(VIEWS)) {
+    const { game, r } = spotGame(view.ratio);
+    Object.assign(r, view);
+    r.snap(game);
     const { hero } = game;
     let air = 0;
-    for (let i = 0; i < 110 && r.spotTime > 0; i++) { // les deux secondes, en sautant sans cesse
+    let side = 0;
+    let turns = 0;
+    let takeoffs = 0;
+    let was = { side: false, ground: true };
+    for (let i = 0; i < 120 && r.spotTime > 0; i++) { // les deux secondes, en sautant sans cesse
       game.step({ jump: i % 40 < 20 });
       game.events.length = 0;
       r.follow(game);
@@ -1326,16 +1352,36 @@ test('pendant un saut, le nom ne change jamais de côté : au-dessus du héros, 
       const spot = r.spotPlace(hero);
       if (!spot) break;
       if (!hero.onGround) air++;
-      const head = Math.round(hero.y + hero.h - r.heroRows(hero).length - r.camY);
-      const lh = r.fit(6) * 1.1;
-      assert.ok(spot.name.y >= r.ceiling(), `pas ${i} : sous le HUD`);
-      assert.ok(spot.name.y + lh <= head || spot.name.y <= r.ceiling() + 2, `pas ${i} : au-dessus de la tête, ou collé sous le HUD`);
+      if (was.ground && !hero.onGround) takeoffs++;
+      if (r.spotSide) side++;
+      if (r.spotSide !== was.side) turns++;
+      was = { side: r.spotSide, ground: hero.onGround };
+      assert.ok(!overlap(nameBox(r, spot.name), heroBox(r, hero)), `${name}, pas ${i} : le nom sur le héros`);
+      assert.ok(spot.name.y - 2 >= r.ceiling(), `${name}, pas ${i} : le nom dans la bande du HUD`);
+      assert.ok(spot.arrow === null || spot.arrow >= r.ceiling(), `${name}, pas ${i} : la flèche dans la bande du HUD`);
     }
-    assert.ok(air > 20, `il a sauté (${air} pas en l’air)`);
-    // Plus haut que l'écran ne le permet : le nom reste sous le HUD, et la flèche s'écarte de lui.
-    r.camY = hero.y - 10;
-    assert.equal(r.spotPlace(hero).name.y, r.ceiling() + 2);
+    assert.ok(air > 20, `${name} : il a sauté (${air} pas en l’air)`);
+    assert.ok(turns <= 2 * takeoffs, `${name} : ${turns} changements de place pour ${takeoffs} sauts`);
+    if (name === 'paysage-844') assert.ok(side > 0, 'au téléphone, un saut fait passer le nom à côté');
   }
+});
+
+test('passé à côté du héros, le nom n’en revient qu’avec une marge de quelques pixels : pas d’aller-retour', () => {
+  const { game, r } = spotGame();
+  const { hero } = game;
+  const above = () => Math.round(hero.y + hero.h - r.heroRows(hero).length - r.camY) - 18 - r.fit(6) * 1.1;
+  const at = (dy) => {
+    r.camY = r.cam.y + dy;
+    r.spotPlace(hero);
+    return r.spotSide;
+  };
+  let dy = 0;
+  // La caméra descend : le héros monte vers le HUD, jusqu'à ce que le nom n'ait plus la place au-dessus de lui.
+  for (r.camY = r.cam.y; above() - 2 >= r.ceiling() && dy < 400; r.camY = r.cam.y + ++dy);
+  assert.equal(at(dy), true, 'plus de place au-dessus : à côté');
+  assert.equal(at(dy - 1), true, 'un pixel plus bas : il reste à côté');
+  assert.equal(at(dy - 3), true, 'trois pixels : toujours');
+  assert.equal(at(dy - 8), false, 'huit pixels : il revient au-dessus');
 });
 
 test('juste après une libération qui passe un palier, le slogan géant ne recouvre ni le nom, ni les « + N », ni le héros, même en saut', () => {

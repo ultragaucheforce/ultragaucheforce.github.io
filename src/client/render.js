@@ -74,6 +74,8 @@ const KETTLE_LAST = 5; // les dernières secondes du décompte passent à l'or
 // reprise, pendant SPOT_TIME secondes de jeu : une flèche deux fois plus grande, qui rebondit, et son nom au-dessus.
 export const SPOT_TIME = 2;
 const SPOT_NAME = 6; // le nom, en pixels du jeu (au moins MIN_TEXT pixels CSS à l'écran, voir `fit`)
+const SPOT_GAP = 4; // pixels du jeu entre le héros et son nom, quand le nom passe à côté de lui
+const SPOT_BACK = 6; // pixels du jeu de marge pour que le nom passé à côté revienne au-dessus : pas d'aller-retour
 const overlaps = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 // Le boss vaincu, un automate à pied près de qui passe le héros émet de petits cœurs, rouges et violets (voir `love`).
 const LOVE_NEAR = { x: 36, y: 24 }; // à cette distance du héros, au plus (de centre à centre, de pieds à pieds)
@@ -150,6 +152,7 @@ export class Renderer {
     this.edge = 0; // liseré rouge autour de l'image quand le héros est touché
     this.crowded = 0; // le repère au-dessus du héros, au milieu de la manif : de 0 (absent) à 1
     this.spotTime = 0; // secondes de jeu qui restent à la grande flèche et au nom du héros (`SPOT_TIME`, voir `spotlight`)
+    this.spotSide = false; // le nom est passé à côté du héros, faute de place au-dessus de lui (`spotPlace`)
     this.lastParry = -1;
     this.watch = new WeakMap(); // état précédent de chaque unité, pour le « ! » quand elle repère le héros
     this.shake = 0;
@@ -192,6 +195,7 @@ export class Renderer {
   /** Place la caméra directement sur le héros (début de niveau, reprise) ; la grande flèche le montre (`spotlight`). */
   snap(game) {
     this.spotTime = SPOT_TIME;
+    this.spotSide = false;
     this.particles = [];
     this.floaters = [];
     this.runners = [];
@@ -290,6 +294,7 @@ export class Renderer {
         // Un camarade libéré : une vie de plus (la pile du HUD la montre), et c'est lui qu'on joue. Rien ne s'écrit sur
         // lui : à la fermeture du carton, la grande flèche et son nom le montrent.
         this.spotTime = SPOT_TIME;
+        this.spotSide = false;
         this.burst(e.x, e.y, '#f6c21c', 14, 90);
       } else if (e.type === 'overrun') {
         // La ligne cède, sa vie à zéro : le cri, des confettis, et elle s'ouvre (voir `opening`).
@@ -308,6 +313,7 @@ export class Renderer {
         this.burst(e.x + TILE / 2, e.y, '#f6c21c', 10, 70);
       } else if (e.type === 'respawn') {
         this.spotTime = SPOT_TIME; // le héros d'avant reprend : la grande flèche le montre
+        this.spotSide = false;
         this.hurt = null;
         this.rest = null; // reposé au point de reprise sans `snap` : le dernier appui d'avant la chute ne vaut plus
       } else if (e.type === 'hurt') {
@@ -937,31 +943,49 @@ export class Renderer {
   /**
    * Où se posent la grande flèche et le nom du héros, tant qu'ils sont là (`spotTime`), en pixels de l'écran : la flèche
    * rebondit au-dessus de sa tête (pas en « Effets réduits »), le nom au-dessus d'elle, jamais hors de l'image à gauche
-   * ou à droite, ni sous le HUD. Il ne change jamais de côté, même pendant un saut : sans place au-dessus de la flèche,
-   * il reste collé sous le HUD, et c'est la flèche qui s'écarte de lui. Rend { arrow, name, box }, ou null : `box`
-   * couvre le nom, la flèche et le héros.
+   * ou à droite. Ni l'un ni l'autre n'entre dans la bande du HUD : sans place au-dessus de la tête (un saut au
+   * téléphone), le nom passe à côté du héros, à hauteur de sa tête, du côté du centre de l'écran, et la flèche se cache
+   * (le nom suffit). Le nom n'y reste pas qu'un pixel : il ne revient au-dessus que quand il y a retrouvé sa place avec
+   * SPOT_BACK pixels de marge. Il ne couvre jamais le héros. Rend { arrow, name, box }, ou null : `arrow` vaut null quand
+   * la flèche est cachée ; `box` couvre le nom, la flèche et le héros.
    */
   spotPlace(h) {
     if (this.spotTime <= 0 || this.demo || !h || h.dead) return null;
-    const head = Math.round(h.y + h.h - this.heroRows(h).length - this.camY);
+    const rows = this.heroRows(h);
+    const head = Math.round(h.y + h.h - rows.length - this.camY);
     const feet = Math.round(h.y + h.h - this.camY);
+    const cx = Math.round(h.x + h.w / 2 - this.camX);
+    const half = Math.ceil(Math.max(h.w, ...rows.map((r) => r.length)) / 2); // la moitié du dessin, en largeur
+    const top = this.ceiling();
     const bounce = this.reduced ? 0 : Math.round(3 * Math.abs(Math.sin(this.clock * 7)));
-    const arrow = head - 12 - bounce; // la flèche fait 10 pixels de haut, contour compris, et 2 de plus la séparent de la tête
     const size = this.fit(SPOT_NAME);
     this.tctx.font = `${size}px ${FONT}`;
     const w = this.tctx.measureText(h.def.nom).width + 6;
-    const cx = Math.round(h.x + h.w / 2 - this.camX);
-    const x = Math.min(this.viewW - w / 2 - 2, Math.max(w / 2 + 2, cx));
     const lh = size * 1.1;
-    // Au-dessus de la flèche à son plus haut (15 pixels au-dessus de la tête), jamais plus haut que le dessous du HUD.
-    const y = Math.max(head - 18 - lh, this.ceiling() + 2);
-    const box = { x0: Math.min(x - w / 2, cx - 8) - 1, x1: Math.max(x + w / 2, cx + 8) + 1, y0: Math.min(y, arrow) - 3, y1: Math.max(y + lh + 2, feet) }; // le héros compris
-    return { arrow, name: { text: h.def.nom, x, y }, box };
+    const above = head - 18 - lh; // au-dessus de la flèche à son plus haut (15 pixels au-dessus de la tête)
+    if (!this.spotSide && above - 2 < top) this.spotSide = true;
+    else if (this.spotSide && above - 2 >= top + SPOT_BACK) this.spotSide = false;
+    const fit = (x) => Math.min(this.viewW - w / 2 - 2, Math.max(w / 2 + 2, x));
+    let name;
+    if (!this.spotSide) name = { text: h.def.nom, x: fit(cx), y: above };
+    else {
+      const right = cx < this.viewW / 2; // vers le centre de l'écran : là où il y a le plus de place
+      const x = right ? cx + half + SPOT_GAP + w / 2 : cx - half - SPOT_GAP - w / 2;
+      name = { text: h.def.nom, x: fit(x), y: Math.max(head, top + 2) };
+    }
+    // La flèche, au-dessus de la tête, seulement si elle y tient sous le HUD, même à son plus haut.
+    const arrow = head - 15 >= top ? head - 12 - bounce : null;
+    const y0 = Math.min(name.y - 2, arrow ?? Infinity, head);
+    const box = {
+      x0: Math.min(name.x - w / 2, cx - half) - 1, x1: Math.max(name.x + w / 2, cx + half) + 1,
+      y0: y0 - 1, y1: Math.max(name.y + lh + 2, feet), // le héros compris
+    };
+    return { arrow, name, box };
   }
 
   /** La grande flèche du héros (`spotPlace`) ; son nom s'écrit en dernier, par-dessus tout (`draw`). */
   spotlight(h, spot) {
-    this.marker(h, 0, { k: 2, top: spot.arrow + 2, alpha: 1 });
+    if (spot.arrow !== null) this.marker(h, 0, { k: 2, top: spot.arrow + 2, alpha: 1 });
   }
 
   /** Ce qu'il reste au héros qui vient d'être touché : un carré par coup encaissable, le dernier perdu clignote. */

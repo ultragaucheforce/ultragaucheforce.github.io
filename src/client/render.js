@@ -157,7 +157,7 @@ export class Renderer {
     this.watch = new WeakMap(); // état précédent de chaque unité, pour le « ! » quand elle repère le héros
     this.shake = 0;
     this.reduced = false;
-    this.chant = null; // { text, t, y } : le slogan que scande la manif en passant un palier, un seul à la fois (`absorb`, `chantPlace`)
+    this.chant = null; // { text, t, shown } : le slogan que scande la manif en passant un palier, un seul à la fois (`absorb`, `chantPlace`)
     this.tier = 0; // le palier de la manif à cette image : les tracts se dessinent plus forts (`projectile`)
     this.anchor = 0.62; // hauteur des pieds du héros à l'écran (0 = haut, 1 = bas) : on voit ce qu'il y a sous terre
     this.demo = false; // démo du menu : pas de panneaux par-dessus le titre
@@ -398,7 +398,7 @@ export class Renderer {
     this.clock += dt;
     this.spotTime = Math.max(0, this.spotTime - dt);
     this.shake = Math.max(0, this.shake - dt * 22);
-    if (this.chant && (this.chant.t -= dt) <= 0) this.chant = null;
+    if (this.chant && this.chant.shown !== false && (this.chant.t -= dt) <= 0) this.chant = null; // un slogan qui attend garde son temps
     for (const p of this.particles) {
       p.t -= dt;
       p.vy += 420 * dt;
@@ -506,7 +506,7 @@ export class Renderer {
       this.boxes.push(spot.box);
       fixed.push(spot.box);
     }
-    // Le slogan scandé se pose à côté d'eux, et les textes flottants passent autour de lui.
+    // Le slogan scandé ne se pose pas sur eux (il attend), et les textes flottants passent autour de lui.
     const chant = this.chantPlace(spot);
     if (chant) {
       this.boxes.push(chant.box);
@@ -553,9 +553,11 @@ export class Renderer {
   }
 
   /**
-   * Où se pose le slogan scandé au passage d'un palier : en grand, centré, sous la bande du HUD. Pendant la grande
-   * flèche (`spot`), il ne se pose ni sur elle, ni sur le nom, ni sur le héros : il passe au-dessus d'eux, ou sous ses
-   * pieds s'il n'y a pas la place, et reste là où il est allé (`chant.y`) : il ne fait pas l'aller-retour à chaque saut. Rend { y, box }, ou null.
+   * Où se pose le slogan scandé au passage d'un palier : en grand, centré, sous la bande du HUD, à au moins 30 % de la
+   * hauteur, toujours au même endroit ; il ne descend jamais sous le héros. Si, à son apparition, cette place recouvre la
+   * grande flèche, le nom ou le héros, ou l'endroit où un saut les monte (de leur boîte jusqu'au HUD), il attend la fin
+   * de la grande flèche (`chant.shown` faux : son temps ne court pas, voir `tick`), puis s'affiche pour sa durée entière.
+   * Rend { y, box }, ou null tant qu'il attend.
    */
   chantPlace(spot) {
     const { chant } = this;
@@ -564,14 +566,14 @@ export class Renderer {
     const rows = this.textBox(chant.text, 0, 0, CHANT_SIZE, width).lines;
     const lh = this.fit(CHANT_SIZE) * 1.1;
     const top = this.ceiling() + 4; // sous le HUD
-    const at = (y) => this.textBox(chant.text, this.viewW / 2, y, CHANT_SIZE, width);
-    let y = chant.y ?? Math.max(top + (rows - 1) * lh, this.viewH * 0.3);
-    if (spot && overlaps(at(y), spot.box)) {
-      const above = spot.box.y0 - 1 - lh - 3; // le bas de sa boîte juste au-dessus de la flèche et du nom
-      y = above - (rows - 1) * lh - 3 >= this.ceiling() ? above : spot.box.y1 + 4 + (rows - 1) * lh;
+    const y = Math.max(top + (rows - 1) * lh, this.viewH * 0.3);
+    const box = this.textBox(chant.text, this.viewW / 2, y, CHANT_SIZE, width);
+    chant.shown ??= !(spot && overlaps(box, { ...spot.box, y0: Math.min(spot.box.y0, this.ceiling()) }));
+    if (!chant.shown) {
+      if (spot) return null; // il attend la fin de la grande flèche
+      chant.shown = true;
     }
-    chant.y = y;
-    return { y, box: at(y) };
+    return { y, box };
   }
 
   /** Sa largeur de ligne, à la taille `size`. */

@@ -523,8 +523,7 @@ function layout() {
   root.classList.toggle('tres-bas', height <= 380); // petit téléphone en paysage, ou tenu debout et pivoté
   renderer.resize();
   renderer.anchor = thumbs ? 0.58 : 0.62; // les pouces occupent les coins du bas : on remonte un peu l'action
-  // Au clavier, le panneau se pose à 140 pixels environ ; une note du coin gauche plus longue (une pancarte, sur trois
-  // lignes) le fait descendre sous elle, tant qu'il est à l'écran (`Renderer.signBoard`).
+  // Au clavier, le panneau se pose à 140 pixels environ.
   // Au pouce, le HUD est sous le bandeau : le panneau se pose sous sa première ligne (`placeOverHud`).
   renderer.signTop = thumbs ? 30 : Math.max(30, Math.ceil((140 * (window.devicePixelRatio || 1)) / renderer.scale));
   hud.marks = null; // à remesurer

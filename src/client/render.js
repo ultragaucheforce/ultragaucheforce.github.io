@@ -154,7 +154,7 @@ export class Renderer {
     this.watch = new WeakMap(); // état précédent de chaque unité, pour le « ! » quand elle repère le héros
     this.shake = 0;
     this.reduced = false;
-    this.chant = null; // { text, t } : le slogan que scande la manif en passant un palier, un seul à la fois (`absorb`)
+    this.chant = null; // { text, t, y } : le slogan que scande la manif en passant un palier, un seul à la fois (`absorb`, `chantPlace`)
     this.tier = 0; // le palier de la manif à cette image : les tracts se dessinent plus forts (`projectile`)
     this.anchor = 0.62; // hauteur des pieds du héros à l'écran (0 = haut, 1 = bas) : on voit ce qu'il y a sous terre
     this.demo = false; // démo du menu : pas de panneaux par-dessus le titre
@@ -500,6 +500,12 @@ export class Renderer {
       this.boxes.push(spot.box);
       fixed.push(spot.box);
     }
+    // Le slogan scandé se pose à côté d'eux, et les textes flottants passent autour de lui.
+    const chant = this.chantPlace(spot);
+    if (chant) {
+      this.boxes.push(chant.box);
+      fixed.push(chant.box);
+    }
     this.placeTexts(fixed, game.cortege);
     game.cortege.forEach((m, i) => this.marcher(m, i));
     // La manif autour de lui : le repère au-dessus du héros apparaît, puis s'efface quand il en sort.
@@ -535,23 +541,44 @@ export class Renderer {
       } else this.board(board.text, board.x, board.y, { alpha });
     }
     if (countdown) this.label(countdown.text, countdown.x, countdown.y, { size: KETTLE_SIZE, color: countdown.last ? '#f6c21c' : '#f4f4f4' });
-    if (this.chant && !this.demo) this.chantText(this.chant);
+    if (chant) this.chantText(this.chant, chant);
+    // Le nom du héros en dernier : rien ne s'écrit dessus, pas même le slogan.
+    if (spot) this.label(spot.name.text, spot.name.x, spot.name.y, { size: SPOT_NAME, color: '#f4f4f4', bg: '#1a1c2c' });
   }
 
   /**
-   * Le slogan scandé au passage d'un palier : en grand, centré, sous la bande du HUD, par-dessus tout le reste.
-   * Il entre en grossissant un peu (sauf en « Effets réduits ») et s'efface en fondu.
+   * Où se pose le slogan scandé au passage d'un palier : en grand, centré, sous la bande du HUD. Pendant la grande
+   * flèche (`spot`), il ne se pose ni sur elle, ni sur le nom, ni sur le héros : il passe au-dessus d'eux, ou sous ses
+   * pieds s'il n'y a pas la place, et reste là où il est allé (`chant.y`) : il ne fait pas l'aller-retour à chaque saut. Rend { y, box }, ou null.
    */
-  chantText(chant) {
+  chantPlace(spot) {
+    const { chant } = this;
+    if (!chant || this.demo) return null;
+    const width = this.chantWidth(CHANT_SIZE);
+    const rows = this.textBox(chant.text, 0, 0, CHANT_SIZE, width).lines;
+    const lh = this.fit(CHANT_SIZE) * 1.1;
+    const top = this.ceiling() + 4; // sous le HUD
+    const at = (y) => this.textBox(chant.text, this.viewW / 2, y, CHANT_SIZE, width);
+    let y = chant.y ?? Math.max(top + (rows - 1) * lh, this.viewH * 0.3);
+    if (spot && overlaps(at(y), spot.box)) {
+      const above = spot.box.y0 - 1 - lh - 3; // le bas de sa boîte juste au-dessus de la flèche et du nom
+      y = above - (rows - 1) * lh - 3 >= this.ceiling() ? above : spot.box.y1 + 4 + (rows - 1) * lh;
+    }
+    chant.y = y;
+    return { y, box: at(y) };
+  }
+
+  /** Sa largeur de ligne, à la taille `size`. */
+  chantWidth(size) {
+    return this.viewW * 0.8 / (this.fit(size) / size);
+  }
+
+  /** Le slogan scandé, à sa place (`chantPlace`). Il entre en grossissant un peu (sauf en « Effets réduits ») et s'efface en fondu. */
+  chantText(chant, { y }) {
     const age = CHANT_TIME - chant.t;
     const grow = this.reduced ? 1 : Math.min(1, 0.85 + age * 1.5);
     const size = CHANT_SIZE * grow;
-    const width = this.viewW * 0.8 / (this.fit(size) / size);
-    const rows = this.textBox(chant.text, 0, 0, size, width).lines;
-    const lh = this.fit(size) * 1.1;
-    const top = this.ceiling() + 4; // sous le HUD
-    const y = Math.max(top + (rows - 1) * lh, this.viewH * 0.3);
-    this.label(chant.text, this.viewW / 2, y, { size, width, color: '#f6c21c', alpha: Math.min(1, chant.t / 0.4) });
+    this.label(chant.text, this.viewW / 2, y, { size, width: this.chantWidth(size), color: '#f6c21c', alpha: Math.min(1, chant.t / 0.4) });
   }
 
   /**
@@ -910,7 +937,9 @@ export class Renderer {
   /**
    * Où se posent la grande flèche et le nom du héros, tant qu'ils sont là (`spotTime`), en pixels de l'écran : la flèche
    * rebondit au-dessus de sa tête (pas en « Effets réduits »), le nom au-dessus d'elle, jamais hors de l'image à gauche
-   * ou à droite, ni sous le HUD : sans place au-dessus, il passe sous ses pieds (sous le HUD au plus haut). Rend { arrow, name, box }, ou null.
+   * ou à droite, ni sous le HUD. Il ne change jamais de côté, même pendant un saut : sans place au-dessus de la flèche,
+   * il reste collé sous le HUD, et c'est la flèche qui s'écarte de lui. Rend { arrow, name, box }, ou null : `box`
+   * couvre le nom, la flèche et le héros.
    */
   spotPlace(h) {
     if (this.spotTime <= 0 || this.demo || !h || h.dead) return null;
@@ -924,16 +953,15 @@ export class Renderer {
     const cx = Math.round(h.x + h.w / 2 - this.camX);
     const x = Math.min(this.viewW - w / 2 - 2, Math.max(w / 2 + 2, cx));
     const lh = size * 1.1;
-    let y = head - 18 - lh; // au-dessus de la flèche à son plus haut (15 pixels au-dessus de la tête)
-    if (y - 2 < this.ceiling()) y = Math.max(feet + 4, this.ceiling() + 2);
-    const box = { x0: Math.min(x - w / 2, cx - 8) - 1, x1: Math.max(x + w / 2, cx + 8) + 1, y0: Math.min(y, arrow) - 3, y1: Math.max(y + lh + 2, head) };
+    // Au-dessus de la flèche à son plus haut (15 pixels au-dessus de la tête), jamais plus haut que le dessous du HUD.
+    const y = Math.max(head - 18 - lh, this.ceiling() + 2);
+    const box = { x0: Math.min(x - w / 2, cx - 8) - 1, x1: Math.max(x + w / 2, cx + 8) + 1, y0: Math.min(y, arrow) - 3, y1: Math.max(y + lh + 2, feet) }; // le héros compris
     return { arrow, name: { text: h.def.nom, x, y }, box };
   }
 
-  /** La grande flèche et le nom du héros (`spotPlace`). */
+  /** La grande flèche du héros (`spotPlace`) ; son nom s'écrit en dernier, par-dessus tout (`draw`). */
   spotlight(h, spot) {
     this.marker(h, 0, { k: 2, top: spot.arrow + 2, alpha: 1 });
-    this.label(spot.name.text, spot.name.x, spot.name.y, { size: SPOT_NAME, color: '#f4f4f4', bg: '#1a1c2c' });
   }
 
   /** Ce qu'il reste au héros qui vient d'être touché : un carré par coup encaissable, le dernier perdu clignote. */

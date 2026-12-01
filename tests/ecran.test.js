@@ -1283,7 +1283,8 @@ test('le nom se lit au téléphone, ne sort pas de l’écran à gauche ni à dr
     }
     r.camX = r.cam.x;
     r.camY = hero.y - 10; // la tête tout en haut de l'image, sous le HUD
-    assert.ok(r.spotPlace(hero).name.y >= r.ceiling(), 'sous les pieds plutôt que sous le HUD');
+    const high = r.spotPlace(hero);
+    assert.equal(high.name.y, r.ceiling() + 2, 'collé sous le HUD, pas dessous');
     r.camY = r.cam.y;
     assert.ok(r.spotPlace(hero).name.y >= r.ceiling(), 'à sa place, au-dessus de la flèche');
   }
@@ -1308,4 +1309,73 @@ test('en jeu, plus aucune note de déblocage : ni file de notes au HUD, ni place
   assert.ok(!page.includes('id="toasts"'));
   const main = fs.readFileSync(new URL('../src/client/main.js', import.meta.url), 'utf8');
   assert.ok(!/hud\.toast|débloquée :/.test(main));
+});
+
+test('pendant un saut, le nom ne change jamais de côté : au-dessus du héros, ou collé sous le HUD', () => {
+  for (const ratio of [5 / 3, 3]) {
+    const { game, r } = spotGame(ratio);
+    const { hero } = game;
+    let air = 0;
+    for (let i = 0; i < 110 && r.spotTime > 0; i++) { // les deux secondes, en sautant sans cesse
+      game.step({ jump: i % 40 < 20 });
+      game.events.length = 0;
+      r.follow(game);
+      r.tick(DT);
+      r.camX = r.cam.x;
+      r.camY = r.cam.y;
+      const spot = r.spotPlace(hero);
+      if (!spot) break;
+      if (!hero.onGround) air++;
+      const head = Math.round(hero.y + hero.h - r.heroRows(hero).length - r.camY);
+      const lh = r.fit(6) * 1.1;
+      assert.ok(spot.name.y >= r.ceiling(), `pas ${i} : sous le HUD`);
+      assert.ok(spot.name.y + lh <= head || spot.name.y <= r.ceiling() + 2, `pas ${i} : au-dessus de la tête, ou collé sous le HUD`);
+    }
+    assert.ok(air > 20, `il a sauté (${air} pas en l’air)`);
+    // Plus haut que l'écran ne le permet : le nom reste sous le HUD, et la flèche s'écarte de lui.
+    r.camY = hero.y - 10;
+    assert.equal(r.spotPlace(hero).name.y, r.ceiling() + 2);
+  }
+});
+
+test('juste après une libération qui passe un palier, le slogan géant ne recouvre ni le nom, ni les « + N », ni le héros, même en saut', () => {
+  for (const ratio of [5 / 3, 3]) {
+    const { game, r } = spotGame(ratio);
+    if (ratio === 5 / 3) Object.assign(r, { viewW: 507, viewH: 234 }); // 844 × 390 au pouce
+    else Object.assign(r, { viewW: 427, viewH: 267 }); // 1280 × 800 au clavier
+    const cage = game.props.find((p) => p.kind === 'cage');
+    game.rescue(cage);
+    r.absorb(game.events.splice(0));
+    const written = [];
+    const label = r.label.bind(r);
+    r.label = (text, x, y, opts = {}) => {
+      written.push({ text, box: r.textBox(text, x, y, opts.size ?? 6, opts.width ?? 0) });
+      return label(text, x, y, opts);
+    };
+    const chant = 'NOUS SOMMES FORTES, NOUS SOMMES FIÈRES, D’ÊTRE FÉMINISTES, D’ÊTRE RADICALES ET EN COLÈRE';
+    let checked = 0;
+    for (let i = 0; i < 100 && r.spotTime > 0; i++) {
+      if (i === 0) {
+        r.absorb([{ type: 'tier', first: true, text: chant, x: game.hero.x, y: game.hero.y }, { type: 'recruit', x: game.hero.x + 20, y: game.hero.y, n: 50 }]);
+      }
+      game.step({ jump: i > 30 && i % 40 < 20, right: i < 30 });
+      game.events.length = 0;
+      r.follow(game);
+      r.tick(DT);
+      written.length = 0;
+      r.draw(game, DT);
+      const name = written.findLast((w) => w.text === game.hero.def.nom);
+      const sung = written.find((w) => w.text === chant);
+      const gains = written.filter((w) => /^\+ \d/.test(w.text));
+      if (!name || !sung) continue;
+      checked++;
+      assert.equal(written.at(-1).text, game.hero.def.nom, 'le nom s’écrit en dernier');
+      assert.ok(!overlap(sung.box, name.box), `ratio ${ratio}, pas ${i} : le slogan sur le nom`);
+      for (const g of gains) assert.ok(!overlap(sung.box, g.box), `ratio ${ratio}, pas ${i} : le slogan sur « ${g.text} »`);
+      const { hero } = game;
+      const body = { x0: hero.x - r.camX, x1: hero.x + hero.w - r.camX, y0: hero.y - r.camY, y1: hero.y + hero.h - r.camY };
+      assert.ok(!overlap(sung.box, body), `ratio ${ratio}, pas ${i} : le slogan sur le héros`);
+    }
+    assert.ok(checked > 30, `vérifié sur ${checked} images`);
+  }
 });
